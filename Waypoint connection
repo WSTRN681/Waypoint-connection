@@ -1,5 +1,5 @@
 -- ============================================================
--- SCRIPT: STRN BP / BYPASS (FULL OPTIMIZED V3 - HUB INTEGRATED)
+-- SCRIPT: STRN BP / BYPASS (FULL OPTIMIZED V3 - + HEALTH BAR ESP)
 -- ============================================================
 
 local Players = game:GetService("Players")
@@ -760,7 +760,7 @@ saveBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ============================================================
--- 2. TAB ACT
+-- 2. TAB ACT (DITAMBAH HEALTH BAR ESP)
 -- ============================================================
 local actPage = pages.Act
 
@@ -848,6 +848,10 @@ addToggleRow(actPage, "📦 Box & Tracer ESP", "Kotak & Garis ke player lain", 1
         for _, p in ipairs(Players:GetPlayers()) do removeTracer(p) end
         return
     end
+    if not Drawing then
+        showToast("Box & Tracer ESP", "Executor tidak mendukung Drawing API", ACCENT_RED)
+        return
+    end
     tracerConn = RunService.RenderStepped:Connect(function()
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= Player and p.Character then
@@ -924,13 +928,147 @@ addToggleRow(actPage, "🔴 Red Character Glow", "Mengubah warna avatar player l
     end
 end)
 
+-- HEALTH BAR ESP (BILLBOARDGUI - KOMPATIBEL DI SEMUA EXECUTOR)
+local healthEspActive = false
+local healthEspPlayerAddedConn = nil
+local healthEspCharConns = {}
+local healthBillboards = {}
+local healthChangedConns = {}
+
+local function removeHealthESP(target)
+    if healthChangedConns[target] then
+        for _, conn in ipairs(healthChangedConns[target]) do
+            pcall(function() conn:Disconnect() end)
+        end
+        healthChangedConns[target] = nil
+    end
+    if healthBillboards[target] then
+        pcall(function() healthBillboards[target]:Destroy() end)
+        healthBillboards[target] = nil
+    end
+end
+
+local function clearHealthCharConn(target)
+    if healthEspCharConns[target] then
+        pcall(function() healthEspCharConns[target]:Disconnect() end)
+        healthEspCharConns[target] = nil
+    end
+end
+
+local function addHealthESP(target)
+    removeHealthESP(target)
+    clearHealthCharConn(target)
+    if target == Player or not healthEspActive then return end
+
+    local function setupChar(char)
+        if not healthEspActive then return end
+        removeHealthESP(target)
+        local head = char:WaitForChild("Head", 3)
+        local hum = char:WaitForChild("Humanoid", 3)
+        if not head or not hum or not healthEspActive then return end
+
+        local billboard = Instance.new("BillboardGui")
+        billboard.Name = "STRN_HealthESP"
+        billboard.Adornee = head
+        billboard.Size = UDim2.fromOffset(74, 22)
+        billboard.StudsOffset = Vector3.new(0, 3.1, 0)
+        billboard.AlwaysOnTop = true
+        billboard.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        billboard.Parent = head
+
+        local hpText = Instance.new("TextLabel")
+        hpText.Size = UDim2.new(1, 0, 0, 12)
+        hpText.Position = UDim2.fromOffset(0, 0)
+        hpText.BackgroundTransparency = 1
+        hpText.TextColor3 = TEXT_MAIN
+        hpText.TextSize = 9
+        hpText.Font = Enum.Font.GothamBold
+        hpText.TextStrokeTransparency = 0.2
+        hpText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        hpText.Parent = billboard
+
+        local barBg = Instance.new("Frame")
+        barBg.Size = UDim2.new(1, 0, 0, 6)
+        barBg.Position = UDim2.fromOffset(0, 14)
+        barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+        barBg.BorderSizePixel = 0
+        barBg.Parent = billboard
+
+        local bgCorner = Instance.new("UICorner")
+        bgCorner.CornerRadius = UDim.new(1, 0)
+        bgCorner.Parent = barBg
+
+        local bgStroke = Instance.new("UIStroke")
+        bgStroke.Color = Color3.fromRGB(0, 0, 0)
+        bgStroke.Thickness = 1
+        bgStroke.Transparency = 0.3
+        bgStroke.Parent = barBg
+
+        local barFill = Instance.new("Frame")
+        barFill.Size = UDim2.new(1, 0, 1, 0)
+        barFill.BackgroundColor3 = ACCENT_GREEN
+        barFill.BorderSizePixel = 0
+        barFill.Parent = barBg
+
+        local fillCorner = Instance.new("UICorner")
+        fillCorner.CornerRadius = UDim.new(1, 0)
+        fillCorner.Parent = barFill
+
+        local function updateHealthBar()
+            if not hum or not hum.Parent or not barFill or not barFill.Parent then return end
+            local maxHp = math.max(hum.MaxHealth, 1)
+            local hp = math.clamp(hum.Health, 0, maxHp)
+            local ratio = hp / maxHp
+            barFill.Size = UDim2.new(ratio, 0, 1, 0)
+            hpText.Text = string.format("%d / %d", math.ceil(hp), math.ceil(maxHp))
+
+            if ratio > 0.5 then
+                barFill.BackgroundColor3 = ACCENT_GREEN
+            elseif ratio > 0.25 then
+                barFill.BackgroundColor3 = YELLOW
+            else
+                barFill.BackgroundColor3 = ACCENT_RED
+            end
+        end
+
+        updateHealthBar()
+        healthChangedConns[target] = {
+            hum.HealthChanged:Connect(updateHealthBar),
+            hum:GetPropertyChangedSignal("MaxHealth"):Connect(updateHealthBar)
+        }
+        healthBillboards[target] = billboard
+    end
+
+    if target.Character then task.spawn(setupChar, target.Character) end
+    healthEspCharConns[target] = target.CharacterAdded:Connect(setupChar)
+end
+
+addToggleRow(actPage, "❤️ Health Bar ESP", "Menampilkan bar darah player lain", 264, function(isOn)
+    healthEspActive = isOn
+    if healthEspPlayerAddedConn then
+        healthEspPlayerAddedConn:Disconnect()
+        healthEspPlayerAddedConn = nil
+    end
+    if isOn then
+        for _, p in ipairs(Players:GetPlayers()) do addHealthESP(p) end
+        healthEspPlayerAddedConn = Players.PlayerAdded:Connect(addHealthESP)
+    else
+        for _, p in ipairs(Players:GetPlayers()) do
+            removeHealthESP(p)
+            clearHealthCharConn(p)
+        end
+    end
+end)
+
 Players.PlayerRemoving:Connect(function(p)
     removeNameESP(p)
     removeTracer(p)
     removeRedGlow(p)
+    removeHealthESP(p)
+    clearHealthCharConn(p)
 end)
 
-actPage.CanvasSize = UDim2.new(0, 0, 0, 270)
+actPage.CanvasSize = UDim2.new(0, 0, 0, 324)
 
 -- ============================================================
 -- 3. TAB HOP (DENGAN SMART HTTPS LINK & FILTER OPTIMIZED)
@@ -1638,7 +1776,7 @@ addToggleRow(gfxPage, "☀️ Fullbright", "Memaksa map menjadi terang benderang
 end)
 
 local removeFogConnection = nil
-local hiddenAtmospheres = {}
+local hiddenAtmospwheres = {}
 addToggleRow(gfxPage, "🌤️ Remove Fog", "Menghapus kabut & suasana", 372, function(isOn)
     if removeFogConnection then removeFogConnection:Disconnect() removeFogConnection = nil end
     if isOn then
