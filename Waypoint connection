@@ -1,143 +1,208 @@
 -- ============================================================
--- SCRIPT: STRN BP / BYPASS (FULL OPTIMIZED V3 - + HEALTH BAR ESP)
+-- SCRIPT 1: STRN HUB v2 (FIXED ORBIT/RIDE/TP CONFLICT + NEW MODES)
 -- ============================================================
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local HttpService = game:GetService("HttpService")
-local TeleportService = game:GetService("TeleportService")
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
 local Stats = game:GetService("Stats")
+local HttpService = game:GetService("HttpService")
 local TweenService = game:GetService("TweenService")
 
 local Player = Players.LocalPlayer
 local PlayerGui = Player:WaitForChild("PlayerGui")
 local Camera = workspace.CurrentCamera
 
-local function getCharacter() return Player.Character or Player.CharacterAdded:Wait() end
-local function getRoot(c) c = c or getCharacter() return c:FindFirstChild("HumanoidRootPart") end
+local function getCharacter(targetP)
+    targetP = targetP or Player
+    return targetP and targetP.Character or nil
+end
 
--- PALET WARNA KHAS STRN
+local function getHumanoid(cOrPlayer)
+    local char = (typeof(cOrPlayer) == "Instance" and cOrPlayer:IsA("Player")) and cOrPlayer.Character or cOrPlayer
+    char = char or getCharacter()
+    return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function getRoot(cOrPlayer)
+    local char = (typeof(cOrPlayer) == "Instance" and cOrPlayer:IsA("Player")) and cOrPlayer.Character or cOrPlayer
+    char = char or getCharacter()
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+-- Hapus GUI lama jika ada
+local oldGui = PlayerGui:FindFirstChild("STRN HUB v2")
+if oldGui then oldGui:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "STRN HUB v2"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+gui.DisplayOrder = 999999
+gui.Parent = PlayerGui
+
+-- PALET WARNA (Dark Shadow Glass)
 local BG_COLOR = Color3.fromRGB(18, 18, 24)
 local CARD_BG = Color3.fromRGB(28, 28, 36)
 local BUTTON_BG = Color3.fromRGB(35, 35, 45)
-local BUTTON_HOVER = Color3.fromRGB(50, 50, 60)
 local ACCENT_BLUE = Color3.fromRGB(35, 125, 255)
 local ACCENT_GREEN = Color3.fromRGB(45, 180, 100)
 local ACCENT_RED = Color3.fromRGB(220, 50, 60)
 local TEXT_MAIN = Color3.fromRGB(240, 240, 245)
 local TEXT_SUB = Color3.fromRGB(150, 150, 165)
-local YELLOW = Color3.fromRGB(255, 200, 50)
+local SPECT_COLOR = Color3.fromRGB(235, 130, 35)
+local RIDE_COLOR = Color3.fromRGB(45, 175, 110)
 
--- PENYIMPAN STATUS TOGGLE GLOBAL
-getgenv().STRN_ToggleStates = getgenv().STRN_ToggleStates or {}
-local ToggleStates = getgenv().STRN_ToggleStates
+local NORMAL_WIDTH = 450
+local COMPACT_WIDTH = 340
+local MENU_HEIGHT = 320
 
--- STORAGE FILE WAYPOINT & SERVER HISTORY (PER-GAME VIA PLACEID)
-local PlaceId = game.PlaceId
-local JobId = game.JobId
-local WAYPOINT_FILE = "STRN_Waypoint_" .. tostring(PlaceId) .. ".json"
-local HISTORY_FILE = "STRN_History_" .. tostring(PlaceId) .. ".json"
-local BLACKLIST_FILE = "STRN_Blacklist_" .. tostring(PlaceId) .. ".json"
+local isCompact = false
+local isAnimating = false
 
-local waypoints = {}
-local serverHistory = {}
-local blacklistedServers = {[JobId] = os.time()}
+-- MAIN FRAME
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.fromOffset(NORMAL_WIDTH, MENU_HEIGHT)
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+frame.BackgroundColor3 = BG_COLOR
+frame.BackgroundTransparency = 0.15
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.ClipsDescendants = false
+frame.ZIndex = 100
+frame.Parent = gui
 
--- 1. FUNGSI WAYPOINT ASLI
-local function saveWaypoints()
-    local success, json = pcall(function() return HttpService:JSONEncode(waypoints) end)
-    if success and json and writefile then
-        pcall(function() writefile(WAYPOINT_FILE, json) end)
-    end
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 12)
+frameCorner.Parent = frame
+
+local frameStroke = Instance.new("UIStroke")
+frameStroke.Color = Color3.fromRGB(70, 70, 85)
+frameStroke.Thickness = 1.5
+frameStroke.Transparency = 0.2
+frameStroke.Parent = frame
+
+-- TOPBAR
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "TitleLabel"
+titleLabel.Size = UDim2.new(1, -120, 0, 36)
+titleLabel.Position = UDim2.fromOffset(14, 2)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "STRN HUB v2"
+titleLabel.TextColor3 = TEXT_MAIN
+titleLabel.TextSize = 17
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 110
+titleLabel.Parent = frame
+
+local compactButton = Instance.new("TextButton")
+compactButton.Size = UDim2.fromOffset(28, 28)
+compactButton.Position = UDim2.new(1, -70, 0, 6)
+compactButton.BackgroundColor3 = BUTTON_BG
+compactButton.BorderSizePixel = 0
+compactButton.Text = "↔️"
+compactButton.TextColor3 = TEXT_MAIN
+compactButton.TextSize = 13
+compactButton.Font = Enum.Font.GothamBold
+compactButton.AutoButtonColor = false
+compactButton.ZIndex = 120
+compactButton.Parent = frame
+
+local compactCorner = Instance.new("UICorner")
+compactCorner.CornerRadius = UDim.new(0, 7)
+compactCorner.Parent = compactButton
+
+local closeButton = Instance.new("TextButton")
+closeButton.Size = UDim2.fromOffset(28, 28)
+closeButton.Position = UDim2.new(1, -36, 0, 6)
+closeButton.BackgroundColor3 = BUTTON_BG
+closeButton.BorderSizePixel = 0
+closeButton.Text = "✕"
+closeButton.TextColor3 = TEXT_MAIN
+closeButton.TextSize = 13
+closeButton.Font = Enum.Font.GothamBold
+closeButton.AutoButtonColor = false
+closeButton.ZIndex = 120
+closeButton.Parent = frame
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 7)
+closeCorner.Parent = closeButton
+
+-- FLOATING BUTTON "STRN"
+local openButton = Instance.new("TextButton")
+openButton.Name = "OpenButton"
+openButton.Size = UDim2.fromOffset(50, 50)
+openButton.Position = UDim2.new(0, 20, 0.5, -25)
+openButton.BackgroundColor3 = BG_COLOR
+openButton.BackgroundTransparency = 0.1
+openButton.BorderSizePixel = 0
+openButton.Text = "STRN"
+openButton.TextColor3 = TEXT_MAIN
+openButton.TextSize = 12
+openButton.Font = Enum.Font.GothamBold
+openButton.AutoButtonColor = false
+openButton.Visible = false
+openButton.Active = true
+openButton.ZIndex = 999999
+openButton.Parent = gui
+
+local openCorner = Instance.new("UICorner")
+openCorner.CornerRadius = UDim.new(1, 0)
+openCorner.Parent = openButton
+
+local openStroke = Instance.new("UIStroke")
+openStroke.Color = ACCENT_BLUE
+openStroke.Thickness = 2
+openStroke.Parent = openButton
+
+local function openMenu()
+    frame.Visible = true
+    openButton.Visible = false
 end
 
-local function loadWaypoints()
-    if isfile and not isfile(WAYPOINT_FILE) then return end
-    if readfile then
-        local success, fileData = pcall(function() return readfile(WAYPOINT_FILE) end)
-        if success and fileData and fileData ~= "" then
-            local decodeSuccess, decoded = pcall(function() return HttpService:JSONDecode(fileData) end)
-            if decodeSuccess and type(decoded) == "table" then
-                waypoints = decoded
-            end
+local function closeMenu()
+    frame.Visible = false
+    openButton.Visible = true
+end
+
+closeButton.MouseButton1Click:Connect(closeMenu)
+
+local function enableDrag(dragObj, targetObj)
+    local dragging, dragStart, startPos, moved = false, nil, nil, false
+    dragObj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            dragStart = input.Position
+            startPos = targetObj.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
         end
-    end
-end
-
--- 2. FUNGSI RIWAYAT SERVER (HISTORY 5 SERVER)
-local function saveServerHistory()
-    if writefile and JobId and JobId ~= "" then
-        pcall(function()
-            table.insert(serverHistory, 1, JobId)
-            local cleanHistory = {}
-            local seen = {}
-            for _, id in ipairs(serverHistory) do
-                if not seen[id] then
-                    seen[id] = true
-                    table.insert(cleanHistory, id)
-                end
-            end
-            while #cleanHistory > 5 do table.remove(cleanHistory) end
-            serverHistory = cleanHistory
-            writefile(HISTORY_FILE, HttpService:JSONEncode(serverHistory))
-        end)
-    end
-end
-
-local function loadServerHistory()
-    if isfile and isfile(HISTORY_FILE) and readfile then
-        local success, fileData = pcall(function() return readfile(HISTORY_FILE) end)
-        if success and fileData and fileData ~= "" then
-            local decodeSuccess, decoded = pcall(function() return HttpService:JSONDecode(fileData) end)
-            if decodeSuccess and type(decoded) == "table" then
-                serverHistory = decoded
-            end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then moved = true end
+            targetObj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
-    end
+    end)
+    return function() return moved end
 end
 
--- 3. FUNGSI BLACKLIST DENGAN TTL 15 MENIT (900 DETIK)
-local function saveBlacklist()
-    if writefile then
-        pcall(function() writefile(BLACKLIST_FILE, HttpService:JSONEncode(blacklistedServers)) end)
-    end
-end
-
-local function loadBlacklist()
-    if isfile and isfile(BLACKLIST_FILE) and readfile then
-        local success, fileData = pcall(function() return readfile(BLACKLIST_FILE) end)
-        if success and fileData and fileData ~= "" then
-            local decodeSuccess, decoded = pcall(function() return HttpService:JSONDecode(fileData) end)
-            if decodeSuccess and type(decoded) == "table" then
-                local now = os.time()
-                for id, ts in pairs(decoded) do
-                    if type(ts) == "number" and (now - ts) < 900 then
-                        blacklistedServers[id] = ts
-                    end
-                end
-            end
-        end
-    end
-end
-
-loadWaypoints()
-loadServerHistory()
-loadBlacklist()
-saveServerHistory()
-
--- CLEANUP OLD GUI
-local oldGui = PlayerGui:FindFirstChild("STRN_BP_V2")
-if oldGui then oldGui:Destroy() end
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "STRN_BP_V2"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
-gui.DisplayOrder = 1000001
-gui.Parent = PlayerGui
+enableDrag(titleLabel, frame)
+local isIconMoved = enableDrag(openButton, openButton)
+openButton.MouseButton1Click:Connect(function()
+    if isIconMoved() then return end
+    openMenu()
+end)
 
 -- TOAST NOTIFICATIONS
 local toastContainer = Instance.new("Frame")
@@ -209,147 +274,7 @@ local function showToast(titleText, descText, accentColor)
     end)
 end
 
-local NORMAL_WIDTH = 450
-local COMPACT_WIDTH = 340
-local MENU_HEIGHT = 320
-
-local isCompact = false
-local isAnimating = false
-
--- MAIN FRAME
-local frame = Instance.new("Frame")
-frame.Name = "MainFrame"
-frame.Size = UDim2.fromOffset(NORMAL_WIDTH, MENU_HEIGHT)
-frame.AnchorPoint = Vector2.new(0.5, 0.5)
-frame.Position = UDim2.new(0.5, 0, 0.5, 0)
-frame.BackgroundColor3 = BG_COLOR
-frame.BackgroundTransparency = 0.15
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.ClipsDescendants = false
-frame.ZIndex = 100
-frame.Parent = gui
-
-local frameCorner = Instance.new("UICorner")
-frameCorner.CornerRadius = UDim.new(0, 12)
-frameCorner.Parent = frame
-
-local frameStroke = Instance.new("UIStroke")
-frameStroke.Color = Color3.fromRGB(70, 70, 85)
-frameStroke.Thickness = 1.5
-frameStroke.Transparency = 0.2
-frameStroke.Parent = frame
-
--- TOPBAR
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Name = "TitleLabel"
-titleLabel.Size = UDim2.new(1, -150, 0, 36)
-titleLabel.Position = UDim2.fromOffset(14, 2)
-titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "STRN BP MENU"
-titleLabel.TextColor3 = TEXT_MAIN
-titleLabel.TextSize = 17
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.ZIndex = 110
-titleLabel.Parent = frame
-
-local dragButton = Instance.new("TextButton")
-dragButton.Size = UDim2.fromOffset(28, 28)
-dragButton.Position = UDim2.new(1, -104, 0, 6)
-dragButton.BackgroundColor3 = BUTTON_BG
-dragButton.BorderSizePixel = 0
-dragButton.Text = "−"
-dragButton.TextColor3 = TEXT_MAIN
-dragButton.TextSize = 16
-dragButton.Font = Enum.Font.GothamBold
-dragButton.AutoButtonColor = false
-dragButton.ZIndex = 120
-dragButton.Parent = frame
-
-local dragCorner = Instance.new("UICorner")
-dragCorner.CornerRadius = UDim.new(0, 7)
-dragCorner.Parent = dragButton
-
-local compactButton = Instance.new("TextButton")
-compactButton.Size = UDim2.fromOffset(28, 28)
-compactButton.Position = UDim2.new(1, -70, 0, 6)
-compactButton.BackgroundColor3 = BUTTON_BG
-compactButton.BorderSizePixel = 0
-compactButton.Text = "↔️"
-compactButton.TextColor3 = TEXT_MAIN
-compactButton.TextSize = 13
-compactButton.Font = Enum.Font.GothamBold
-compactButton.AutoButtonColor = false
-compactButton.ZIndex = 120
-compactButton.Parent = frame
-
-local compactCorner = Instance.new("UICorner")
-compactCorner.CornerRadius = UDim.new(0, 7)
-compactCorner.Parent = compactButton
-
-local closeButton = Instance.new("TextButton")
-closeButton.Size = UDim2.fromOffset(28, 28)
-closeButton.Position = UDim2.new(1, -36, 0, 6)
-closeButton.BackgroundColor3 = BUTTON_BG
-closeButton.BorderSizePixel = 0
-closeButton.Text = "✕"
-closeButton.TextColor3 = TEXT_MAIN
-closeButton.TextSize = 13
-closeButton.Font = Enum.Font.GothamBold
-closeButton.AutoButtonColor = false
-closeButton.ZIndex = 120
-closeButton.Parent = frame
-
-local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 7)
-closeCorner.Parent = closeButton
-
-closeButton.MouseButton1Click:Connect(function()
-    frame.Visible = false
-    local mainHub = PlayerGui:FindFirstChild("STRN HUB v2")
-    if mainHub and mainHub:FindFirstChild("MainFrame") then
-        mainHub.MainFrame.Visible = true
-        local openBtn = mainHub:FindFirstChild("OpenButton")
-        if openBtn then openBtn.Visible = false end
-    end
-end)
-
-getgenv().ToggleSTRNBypass = function()
-    frame.Visible = not frame.Visible
-    gui.Enabled = true
-    
-    local mainHub = PlayerGui:FindFirstChild("STRN HUB v2")
-    if mainHub and mainHub:FindFirstChild("MainFrame") then
-        if frame.Visible then
-            mainHub.MainFrame.Visible = false
-        end
-    end
-end
-
-local function enableDrag(dragObj, targetObj)
-    local dragging, dragStart, startPos = false, nil, nil
-    dragObj.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPos = targetObj.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then dragging = false end
-            end)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            targetObj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end)
-end
-
-enableDrag(titleLabel, frame)
-enableDrag(dragButton, frame)
-
+-- SIDEBAR & CONTENT AREA
 local sidebar = Instance.new("Frame")
 sidebar.Name = "Sidebar"
 sidebar.Size = UDim2.new(0, 115, 1, -45)
@@ -369,10 +294,10 @@ contentArea.Parent = frame
 
 local tabButtons = {}
 local categoryData = {
-    { id = "Way", icon = "📍", name = "Way" },
-    { id = "Act", icon = "⚡", name = "Act" },
-    { id = "Hop", icon = "🎯", name = "Hop" },
-    { id = "Gfx", icon = "🎨", name = "Gfx" }
+    { id = "Hack", icon = "🎮", name = "Hack" },
+    { id = "Player", icon = "👥", name = "Player" },
+    { id = "Troll", icon = "🎭", name = "Troll" },
+    { id = "Server", icon = "🖥️", name = "Server" }
 }
 
 compactButton.MouseButton1Click:Connect(function()
@@ -387,7 +312,7 @@ compactButton.MouseButton1Click:Connect(function()
 
     local tweenFrame = TweenService:Create(frame, tweenInfo, { Size = UDim2.fromOffset(targetWidth, MENU_HEIGHT) })
     local tweenSidebar = TweenService:Create(sidebar, tweenInfo, { Size = UDim2.new(0, targetSidebarWidth, 1, -45) })
-    local tweenContent = TweenService:Create(contentArea, tweenInfo, { 
+    local tweenContent = TweenService:Create(contentArea, tweenInfo, {
         Size = UDim2.new(1, -(targetContentOffset + 8), 1, -45),
         Position = UDim2.fromOffset(targetContentOffset, 40)
     })
@@ -401,11 +326,10 @@ compactButton.MouseButton1Click:Connect(function()
         btn.Button.Text = isCompact and data.icon or (data.icon .. "  " .. data.name)
     end
 
-    titleLabel.Text = isCompact and "STRN BP" or "STRN BP MENU"
+    titleLabel.Text = isCompact and "STRN" or "STRN HUB v2"
     tweenFrame.Completed:Connect(function() isAnimating = false end)
 end)
 
--- PEMBUATAN PAGE (SCROLLING AMAN DI HP)
 local function createPage()
     local page = Instance.new("ScrollingFrame")
     page.Size = UDim2.new(1, 0, 1, 0)
@@ -414,10 +338,6 @@ local function createPage()
     page.ScrollBarThickness = 3
     page.ScrollBarImageColor3 = Color3.fromRGB(90, 90, 105)
     page.CanvasSize = UDim2.new(0, 0, 0, 0)
-    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    page.ScrollingDirection = Enum.ScrollingDirection.Y
-    page.Active = true
-    page.Selectable = true
     page.Visible = false
     page.ZIndex = 115
     page.Parent = contentArea
@@ -425,10 +345,10 @@ local function createPage()
 end
 
 local pages = {
-    Way = createPage(),
-    Act = createPage(),
-    Hop = createPage(),
-    Gfx = createPage()
+    Hack = createPage(),
+    Player = createPage(),
+    Troll = createPage(),
+    Server = createPage()
 }
 
 for i, cat in ipairs(categoryData) do
@@ -458,25 +378,9 @@ for i, cat in ipairs(categoryData) do
     end)
 end
 
--- HELPER UI BUILDERS
-local function createCategoryLabel(parent, text, yPosition)
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -6, 0, 22)
-    lbl.Position = UDim2.fromOffset(0, yPosition)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = text
-    lbl.TextColor3 = YELLOW
-    lbl.TextSize = 10
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 116
-    lbl.Parent = parent
-    return lbl
-end
-
-local function addToggleRow(parent, titleText, descText, yPos, callback)
+local function addToggleRow(parent, titleText, yPos, callback)
     local card = Instance.new("Frame")
-    card.Size = UDim2.new(1, -6, 0, 48)
+    card.Size = UDim2.new(1, -6, 0, 42)
     card.Position = UDim2.fromOffset(0, yPos)
     card.BackgroundColor3 = CARD_BG
     card.BorderSizePixel = 0
@@ -487,29 +391,17 @@ local function addToggleRow(parent, titleText, descText, yPos, callback)
     cardCorner.CornerRadius = UDim.new(0, 8)
     cardCorner.Parent = card
 
-    local tLbl = Instance.new("TextLabel")
-    tLbl.Size = UDim2.new(1, -65, 0, 20)
-    tLbl.Position = UDim2.fromOffset(10, 4)
-    tLbl.BackgroundTransparency = 1
-    tLbl.Text = titleText
-    tLbl.TextColor3 = TEXT_MAIN
-    tLbl.TextSize = 11
-    tLbl.Font = Enum.Font.GothamBold
-    tLbl.TextXAlignment = Enum.TextXAlignment.Left
-    tLbl.ZIndex = 117
-    tLbl.Parent = card
-
-    local dLbl = Instance.new("TextLabel")
-    dLbl.Size = UDim2.new(1, -65, 0, 16)
-    dLbl.Position = UDim2.fromOffset(10, 24)
-    dLbl.BackgroundTransparency = 1
-    dLbl.Text = descText or ""
-    dLbl.TextColor3 = TEXT_SUB
-    dLbl.TextSize = 9
-    dLbl.Font = Enum.Font.Gotham
-    dLbl.TextXAlignment = Enum.TextXAlignment.Left
-    dLbl.ZIndex = 117
-    dLbl.Parent = card
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -65, 1, 0)
+    lbl.Position = UDim2.fromOffset(10, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = titleText
+    lbl.TextColor3 = TEXT_MAIN
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 117
+    lbl.Parent = card
 
     local sw = Instance.new("TextButton")
     sw.Size = UDim2.fromOffset(45, 22)
@@ -527,1284 +419,920 @@ local function addToggleRow(parent, titleText, descText, yPos, callback)
     swCorner.CornerRadius = UDim.new(0, 11)
     swCorner.Parent = sw
 
-    local stateKey = "Toggle_" .. titleText
-    if ToggleStates[stateKey] == nil then ToggleStates[stateKey] = false end
-    local state = ToggleStates[stateKey]
-
-    local function refreshVisual(st)
-        sw.Text = st and "ON" or "OFF"
-        sw.TextColor3 = st and ACCENT_GREEN or ACCENT_RED
-        sw.BackgroundColor3 = st and ACCENT_BLUE or BUTTON_BG
+    local state = false
+    local function setVisual(st)
+        state = st
+        sw.Text = state and "ON" or "OFF"
+        sw.TextColor3 = state and ACCENT_GREEN or ACCENT_RED
+        sw.BackgroundColor3 = state and ACCENT_BLUE or BUTTON_BG
     end
 
-    refreshVisual(state)
-
-    if state and callback then task.spawn(function() callback(true) end) end
-
     sw.MouseButton1Click:Connect(function()
-        state = not state
-        ToggleStates[stateKey] = state
-        refreshVisual(state)
+        setVisual(not state)
         showToast(titleText, state and "Status: Enabled" or "Status: Disabled", state and ACCENT_GREEN or ACCENT_RED)
-        if callback then task.spawn(function() callback(state) end) end
+        if callback then callback(state) end
+    end)
+
+    return function(st)
+        setVisual(st)
+        if callback then callback(st) end
+    end
+end
+
+local function addSliderRow(parent, titleText, yPos, minVal, maxVal, defaultVal, callback)
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(1, -6, 0, 48)
+    card.Position = UDim2.fromOffset(0, yPos)
+    card.BackgroundColor3 = CARD_BG
+    card.BorderSizePixel = 0
+    card.ZIndex = 116
+    card.Parent = parent
+
+    local cardCorner = Instance.new("UICorner")
+    cardCorner.CornerRadius = UDim.new(0, 8)
+    cardCorner.Parent = card
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -20, 0, 20)
+    lbl.Position = UDim2.fromOffset(10, 4)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = titleText .. " • " .. tostring(defaultVal)
+    lbl.TextColor3 = TEXT_MAIN
+    lbl.TextSize = 11
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 117
+    lbl.Parent = card
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1, -24, 0, 5)
+    bar.Position = UDim2.fromOffset(12, 30)
+    bar.BackgroundColor3 = BUTTON_BG
+    bar.BorderSizePixel = 0
+    bar.ZIndex = 117
+    bar.Parent = card
+
+    local barCorner = Instance.new("UICorner")
+    barCorner.CornerRadius = UDim.new(1, 0)
+    barCorner.Parent = bar
+
+    local initRel = math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1)
+
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(initRel, 0, 1, 0)
+    fill.BackgroundColor3 = ACCENT_BLUE
+    fill.BorderSizePixel = 0
+    fill.ZIndex = 118
+    fill.Parent = bar
+
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(1, 0)
+    fillCorner.Parent = fill
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(13, 13)
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new(1, 0, 0.5, 0)
+    knob.BackgroundColor3 = TEXT_MAIN
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 119
+    knob.Parent = fill
+
+    local knobCorner = Instance.new("UICorner")
+    knobCorner.CornerRadius = UDim.new(1, 0)
+    knobCorner.Parent = knob
+
+    local knobStroke = Instance.new("UIStroke")
+    knobStroke.Color = ACCENT_BLUE
+    knobStroke.Thickness = 2
+    knobStroke.Parent = knob
+
+    local dragging = false
+    local function updateSlider(input)
+        local barAbsPos = bar.AbsolutePosition.X
+        local barAbsSize = bar.AbsoluteSize.X
+        if barAbsSize <= 0 then return end
+        local relX = math.clamp((input.Position.X - barAbsPos) / barAbsSize, 0, 1)
+        fill.Size = UDim2.new(relX, 0, 1, 0)
+        local val = math.floor(minVal + (maxVal - minVal) * relX)
+        lbl.Text = titleText .. " • " .. tostring(val)
+        if callback then callback(val) end
+    end
+
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateSlider(input)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateSlider(input)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
     end)
 end
 
-local function createStandardBtn(parent, text, yPos)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -6, 0, 34)
-    btn.Position = UDim2.fromOffset(0, yPos)
-    btn.BackgroundColor3 = BUTTON_BG
-    btn.BorderSizePixel = 0
-    btn.Text = text
-    btn.TextColor3 = TEXT_MAIN
-    btn.TextSize = 10
-    btn.Font = Enum.Font.GothamBold
-    btn.ZIndex = 116
-    btn.Parent = parent
+-- FORWARD DECLARATION (SINKRONISASI ANTAR TAB: ORBIT <-> RIDE <-> TP)
+local spectatingPlayer = nil
+local spectatorConn = nil
+local ridingPlayer = nil
+local rideConn = nil
+local RIDE_OFFSET = Vector3.new(0, 4, 0)
 
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 8)
-    corner.Parent = btn
-    return btn
+local selectedOrbitTarget = nil
+local orbitSpeed = 2.0
+local orbitMode = "Classic" -- "Classic" | "MajuMundur" | "Abstrak"
+local isOrbiting = false
+local orbitConn = nil
+local orbitAngle = 0
+local abstractTimer = 0
+local abstractOffset = Vector3.new(0, 3, 6)
+
+local refreshPlayerList
+local orbitToggleBtn
+
+local function stopSpectating(skipRefresh)
+    spectatingPlayer = nil
+    if spectatorConn then spectatorConn:Disconnect() spectatorConn = nil end
+    Camera.CameraType = Enum.CameraType.Custom
+    local hum = getHumanoid()
+    if hum then Camera.CameraSubject = hum end
+    if not skipRefresh and refreshPlayerList then refreshPlayerList() end
+end
+
+local function stopRide(skipRefresh)
+    ridingPlayer = nil
+    if rideConn then rideConn:Disconnect() rideConn = nil end
+    if not skipRefresh and refreshPlayerList then refreshPlayerList() end
+end
+
+local function stopOrbit(restoreCamera)
+    if restoreCamera == nil then restoreCamera = true end
+    isOrbiting = false
+    if orbitConn then orbitConn:Disconnect() orbitConn = nil end
+    if orbitToggleBtn then
+        orbitToggleBtn.Text = "🌀 Start Orbit"
+        orbitToggleBtn.BackgroundColor3 = ACCENT_RED
+    end
+
+    local hum = getHumanoid()
+    if hum then
+        hum.PlatformStand = false
+    end
+
+    if restoreCamera and not spectatingPlayer then
+        Camera.CameraType = Enum.CameraType.Custom
+        if hum then Camera.CameraSubject = hum end
+    end
 end
 
 -- ============================================================
--- 1. TAB WAY (PENYIMPANAN WAYPOINT PER-GAME)
+-- 1. TAB HACK
 -- ============================================================
-local wayPage = pages.Way
+local wallHackConn = nil
+addToggleRow(pages.Hack, "🧱 Wall Hack", 0, function(state)
+    if wallHackConn then wallHackConn:Disconnect() wallHackConn = nil end
+    if state then
+        wallHackConn = RunService.Heartbeat:Connect(function()
+            local char = Player.Character
+            if char then
+                for _, part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then part.CanCollide = false end
+                end
+            end
+        end)
+    else
+        local char = Player.Character
+        if char then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then part.CanCollide = true end
+            end
+        end
+    end
+end)
 
-local nameInput = Instance.new("TextBox")
-nameInput.Size = UDim2.new(1, -6, 0, 36)
-nameInput.Position = UDim2.fromOffset(0, 0)
-nameInput.BackgroundColor3 = CARD_BG
-nameInput.Text = ""
-nameInput.PlaceholderText = "Ketik nama lokasi..."
-nameInput.PlaceholderColor3 = TEXT_SUB
-nameInput.TextColor3 = TEXT_MAIN
-nameInput.TextSize = 11
-nameInput.Font = Enum.Font.GothamMedium
-nameInput.ZIndex = 116
-nameInput.Parent = wayPage
+local isFlying = false
+local flySpeed = 50
+local flySpinFlat = false -- false = normal, true = terlentang/datar berputar
+local flySpinAngle = 0
+local linearVelocity, alignOrientation, attachment = nil, nil, nil
+local flyConn = nil
 
-local inputCorner = Instance.new("UICorner")
-inputCorner.CornerRadius = UDim.new(0, 8)
-inputCorner.Parent = nameInput
+local function stopFly()
+    isFlying = false
+    if flyConn then flyConn:Disconnect() flyConn = nil end
+    if linearVelocity then linearVelocity:Destroy() linearVelocity = nil end
+    if alignOrientation then alignOrientation:Destroy() alignOrientation = nil end
+    if attachment then attachment:Destroy() attachment = nil end
+    local hum = getHumanoid()
+    if hum then
+        hum.PlatformStand = false
+        hum.AutoRotate = true
+        if not spectatingPlayer and not isOrbiting then
+            Camera.CameraSubject = hum
+        end
+    end
+end
 
-local saveBtn = Instance.new("TextButton")
-saveBtn.Size = UDim2.new(1, -6, 0, 36)
-saveBtn.Position = UDim2.fromOffset(0, 42)
-saveBtn.BackgroundColor3 = ACCENT_BLUE
-saveBtn.Text = "➕ Simpan Koordinat Saat Ini"
-saveBtn.TextColor3 = TEXT_MAIN
-saveBtn.TextSize = 11
-saveBtn.Font = Enum.Font.GothamBold
-saveBtn.AutoButtonColor = false
-saveBtn.ZIndex = 116
-saveBtn.Parent = wayPage
+local function startFly()
+    stopFly()
+    local root = getRoot()
+    local hum = getHumanoid()
+    if not root or not hum then return end
 
-local saveCorner = Instance.new("UICorner")
-saveCorner.CornerRadius = UDim.new(0, 8)
-saveCorner.Parent = saveBtn
+    isFlying = true
+    flySpinAngle = 0
+    hum.PlatformStand = true
 
-local wayList = Instance.new("Frame")
-wayList.Position = UDim2.fromOffset(0, 84)
-wayList.Size = UDim2.new(1, -6, 0, 0)
-wayList.BackgroundTransparency = 1
-wayList.ZIndex = 116
-wayList.Parent = wayPage
+    attachment = Instance.new("Attachment")
+    attachment.Name = "STRN_FlyAttachment"
+    attachment.Parent = root
 
-local wayLayout = Instance.new("UIListLayout")
-wayLayout.Padding = UDim.new(0, 6)
-wayLayout.Parent = wayList
+    linearVelocity = Instance.new("LinearVelocity")
+    linearVelocity.Attachment0 = attachment
+    linearVelocity.MaxForce = math.huge
+    linearVelocity.VectorVelocity = Vector3.zero
+    linearVelocity.RelativeTo = Enum.ActuatorRelativeTo.World
+    linearVelocity.Parent = root
 
-local function refreshWaypointList()
-    for _, child in ipairs(wayList:GetChildren()) do
+    alignOrientation = Instance.new("AlignOrientation")
+    alignOrientation.Attachment0 = attachment
+    alignOrientation.MaxTorque = math.huge
+    alignOrientation.Responsiveness = 200
+    alignOrientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
+    alignOrientation.CFrame = root.CFrame
+    alignOrientation.Parent = root
+
+    flyConn = RunService.RenderStepped:Connect(function(dt)
+        local curRoot = getRoot()
+        local curHum = getHumanoid()
+        if not isFlying or not curRoot or not curHum then
+            stopFly()
+            return
+        end
+        curHum.PlatformStand = true
+        local moveDir = curHum.MoveDirection
+        local cameraCF = Camera.CFrame
+        local flyVector = Vector3.zero
+
+        if moveDir.Magnitude > 0 then
+            local flatLook = Vector3.new(cameraCF.LookVector.X, 0, cameraCF.LookVector.Z)
+            local flatRight = Vector3.new(cameraCF.RightVector.X, 0, cameraCF.RightVector.Z)
+            local lookUnit = flatLook.Magnitude > 0.001 and flatLook.Unit or Vector3.new(0, 0, -1)
+            local rightUnit = flatRight.Magnitude > 0.001 and flatRight.Unit or Vector3.new(1, 0, 0)
+
+            local forwardDot = moveDir:Dot(lookUnit)
+            local rightDot = moveDir:Dot(rightUnit)
+            local combined = (cameraCF.LookVector * forwardDot + cameraCF.RightVector * rightDot)
+            if combined.Magnitude > 0.001 then
+                flyVector = combined.Unit * flySpeed
+            end
+        end
+
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+            flyVector = flyVector + Vector3.new(0, flySpeed, 0)
+        elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+            flyVector = flyVector - Vector3.new(0, flySpeed, 0)
+        end
+
+        linearVelocity.VectorVelocity = flyVector
+
+        if flySpinFlat then
+            curHum.AutoRotate = false
+            if not spectatingPlayer and not isOrbiting and Camera.CameraSubject ~= curRoot then
+                Camera.CameraSubject = curRoot
+            end
+            flySpinAngle = flySpinAngle + (dt * math.rad(360) * 4.5)
+            -- Posisi terlentang/datar (rotasi X +90 derajat) sambil berputar cepat pada sumbu Y dunia
+            alignOrientation.CFrame = CFrame.Angles(0, flySpinAngle, 0) * CFrame.Angles(math.rad(90), 0, 0)
+        else
+            curHum.AutoRotate = true
+            if not spectatingPlayer and not isOrbiting and Camera.CameraSubject ~= curHum then
+                Camera.CameraSubject = curHum
+            end
+            alignOrientation.CFrame = cameraCF
+        end
+    end)
+end
+
+local updateFlyToggle = addToggleRow(pages.Hack, "🕊️ Fly Mode [E]", 48, function(state)
+    if state then startFly() else stopFly() end
+end)
+
+addToggleRow(pages.Hack, "🌀 Fly Terlentang Berputar", 96, function(state)
+    flySpinFlat = state
+    if state and not isFlying then
+        updateFlyToggle(true)
+    elseif not state and not spectatingPlayer and not isOrbiting then
+        local hum = getHumanoid()
+        if hum then
+            hum.AutoRotate = true
+            Camera.CameraSubject = hum
+        end
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.KeyCode == Enum.KeyCode.E then
+        isFlying = not isFlying
+        updateFlyToggle(isFlying)
+    end
+end)
+
+addSliderRow(pages.Hack, "🕊️ Fly Speed", 144, 10, 200, 50, function(val) flySpeed = val end)
+addSliderRow(pages.Hack, "💨 Walk Speed", 198, 16, 250, 16, function(val)
+    local hum = getHumanoid()
+    if hum then hum.WalkSpeed = val end
+end)
+
+local infJumpConn = nil
+addToggleRow(pages.Hack, "🦘 Infinite Jump", 252, function(state)
+    if infJumpConn then infJumpConn:Disconnect() infJumpConn = nil end
+    if state then
+        infJumpConn = UserInputService.JumpRequest:Connect(function()
+            local hum = getHumanoid()
+            if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+        end)
+    end
+end)
+
+local antiAFKConn = nil
+addToggleRow(pages.Hack, "🛌 Bedtime Anti-AFK", 300, function(state)
+    if antiAFKConn then antiAFKConn:Disconnect() antiAFKConn = nil end
+    if state then
+        antiAFKConn = RunService.Heartbeat:Connect(function()
+            local root = getRoot()
+            if root then
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.CFrame = root.CFrame + Vector3.new(0, 0, 0.01)
+                root.CFrame = root.CFrame - Vector3.new(0, 0, 0.01)
+            end
+        end)
+    end
+end)
+
+pages.Hack.CanvasSize = UDim2.new(0, 0, 0, 354)
+
+-- ============================================================
+-- 2. TAB PLAYER (MUTUAL EXCLUSIVE DENGAN ORBIT)
+-- ============================================================
+local playerScroll = pages.Player
+
+refreshPlayerList = function()
+    for _, child in ipairs(playerScroll:GetChildren()) do
         if child:IsA("Frame") then child:Destroy() end
     end
 
-    for name, pos in pairs(waypoints) do
-        local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, 0, 0, 40)
-        row.BackgroundColor3 = CARD_BG
-        row.BorderSizePixel = 0
-        row.ZIndex = 117
-        row.Parent = wayList
+    local plist = Players:GetPlayers()
+    local idx = 0
+    for _, targetP in ipairs(plist) do
+        if targetP ~= Player then
+            idx = idx + 1
+            local pCard = Instance.new("Frame")
+            pCard.Size = UDim2.new(1, -6, 0, 58)
+            pCard.Position = UDim2.fromOffset(0, (idx - 1) * 64)
+            pCard.BackgroundColor3 = CARD_BG
+            pCard.BorderSizePixel = 0
+            pCard.ZIndex = 116
+            pCard.Parent = playerScroll
+
+            local pCorner = Instance.new("UICorner")
+            pCorner.CornerRadius = UDim.new(0, 8)
+            pCorner.Parent = pCard
+
+            local ava = Instance.new("ImageLabel")
+            ava.Size = UDim2.fromOffset(36, 36)
+            ava.Position = UDim2.fromOffset(8, 11)
+            ava.BackgroundColor3 = BUTTON_BG
+            ava.BorderSizePixel = 0
+            ava.Image = "rbxassetid://6031082533"
+            ava.ZIndex = 117
+            ava.Parent = pCard
+
+            local avaCorner = Instance.new("UICorner")
+            avaCorner.CornerRadius = UDim.new(1, 0)
+            avaCorner.Parent = ava
 
-        local rowCorner = Instance.new("UICorner")
-        rowCorner.CornerRadius = UDim.new(0, 8)
-        rowCorner.Parent = row
-
-        local label = Instance.new("TextLabel")
-        label.Size = UDim2.new(1, -125, 1, 0)
-        label.Position = UDim2.fromOffset(8, 0)
-        label.BackgroundTransparency = 1
-        label.Text = "📍 " .. name
-        label.TextColor3 = TEXT_MAIN
-        label.TextSize = 10
-        label.Font = Enum.Font.GothamBold
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.TextTruncate = Enum.TextTruncate.AtEnd
-        label.ZIndex = 118
-        label.Parent = row
-
-        local tpBtn = Instance.new("TextButton")
-        tpBtn.Size = UDim2.fromOffset(32, 24)
-        tpBtn.Position = UDim2.new(1, -112, 0.5, -12)
-        tpBtn.BackgroundColor3 = ACCENT_BLUE
-        tpBtn.Text = "TP"
-        tpBtn.TextColor3 = TEXT_MAIN
-        tpBtn.TextSize = 9
-        tpBtn.Font = Enum.Font.GothamBold
-        tpBtn.ZIndex = 119
-        tpBtn.Parent = row
-
-        local tpCorner = Instance.new("UICorner")
-        tpCorner.CornerRadius = UDim.new(0, 6)
-        tpCorner.Parent = tpBtn
-
-        local editBtn = Instance.new("TextButton")
-        editBtn.Size = UDim2.fromOffset(32, 24)
-        editBtn.Position = UDim2.new(1, -74, 0.5, -12)
-        editBtn.BackgroundColor3 = BUTTON_BG
-        editBtn.Text = "✏️"
-        editBtn.TextColor3 = TEXT_MAIN
-        editBtn.TextSize = 9
-        editBtn.Font = Enum.Font.GothamBold
-        editBtn.ZIndex = 119
-        editBtn.Parent = row
-
-        local editCorner = Instance.new("UICorner")
-        editCorner.CornerRadius = UDim.new(0, 6)
-        editCorner.Parent = editBtn
-
-        local delBtn = Instance.new("TextButton")
-        delBtn.Size = UDim2.fromOffset(32, 24)
-        delBtn.Position = UDim2.new(1, -36, 0.5, -12)
-        delBtn.BackgroundColor3 = ACCENT_RED
-        delBtn.Text = "🗑️"
-        delBtn.TextColor3 = TEXT_MAIN
-        delBtn.TextSize = 9
-        delBtn.Font = Enum.Font.GothamBold
-        delBtn.ZIndex = 119
-        delBtn.Parent = row
-
-        local delCorner = Instance.new("UICorner")
-        delCorner.CornerRadius = UDim.new(0, 6)
-        delCorner.Parent = delBtn
-
-        tpBtn.MouseButton1Click:Connect(function()
-            local root = getRoot()
-            if root and pos then
-                root.CFrame = CFrame.new(pos.X, pos.Y, pos.Z)
-                showToast("Teleport Waypoint", "Teleport ke " .. name, ACCENT_BLUE)
-            end
-        end)
-
-        editBtn.MouseButton1Click:Connect(function()
-            if row:FindFirstChild("RenameInput") then return end
-            local renameInput = Instance.new("TextBox")
-            renameInput.Name = "RenameInput"
-            renameInput.Size = UDim2.new(1, -120, 0, 26)
-            renameInput.Position = UDim2.fromOffset(6, 7)
-            renameInput.BackgroundColor3 = BUTTON_BG
-            renameInput.Text = name
-            renameInput.TextColor3 = TEXT_MAIN
-            renameInput.TextSize = 10
-            renameInput.Font = Enum.Font.GothamBold
-            renameInput.ZIndex = 125
-            renameInput.Parent = row
-
-            label.Visible = false
-            renameInput.FocusLost:Connect(function()
-                local newName = renameInput.Text:gsub("^%s*(.-)%s*$", "%1")
-                if newName ~= "" and newName ~= name then
-                    waypoints[newName] = waypoints[name]
-                    waypoints[name] = nil
-                    saveWaypoints()
-                    showToast("Rename Waypoint", "Nama diubah ke " .. newName, ACCENT_GREEN)
-                end
-                refreshWaypointList()
-            end)
-            renameInput:CaptureFocus()
-        end)
-
-        delBtn.MouseButton1Click:Connect(function()
-            waypoints[name] = nil
-            saveWaypoints()
-            showToast("Hapus Waypoint", name .. " dihapus", ACCENT_RED)
-            refreshWaypointList()
-        end)
-    end
-
-    task.wait()
-    local contentHeight = math.max(wayLayout.AbsoluteContentSize.Y, 40)
-    wayList.Size = UDim2.new(1, -6, 0, contentHeight)
-    wayPage.CanvasSize = UDim2.new(0, 0, 0, 95 + contentHeight)
-end
-
-saveBtn.MouseButton1Click:Connect(function()
-    local root = getRoot()
-    if not root then return end
-    local inputName = nameInput.Text
-    if not inputName or inputName:gsub("%s+", "") == "" then
-        local count = 0
-        for _ in pairs(waypoints) do count = count + 1 end
-        inputName = "Posisi_" .. tostring(count + 1)
-    end
-    waypoints[inputName] = { X = root.CFrame.X, Y = root.CFrame.Y, Z = root.CFrame.Z }
-    nameInput.Text = ""
-    saveWaypoints()
-    showToast("Waypoint Disimpan", "Lokasi: " .. inputName, ACCENT_GREEN)
-    refreshWaypointList()
-end)
-
--- ============================================================
--- 2. TAB ACT (DITAMBAH HEALTH BAR ESP)
--- ============================================================
-local actPage = pages.Act
-
-createCategoryLabel(actPage, "[ UTILITY & INTERACT ]", 0)
-
-local autoPromptConn = nil
-addToggleRow(actPage, "⚡ Instant Prompt", "Interaksi tanpa waktu tahan (Hold = 0)", 24, function(isOn)
-    if isOn then
-        autoPromptConn = workspace.DescendantAdded:Connect(function(obj)
-            if obj:IsA("ProximityPrompt") then obj.HoldDuration = 0 end
-        end)
-        for _, obj in ipairs(workspace:GetDescendants()) do
-            if obj:IsA("ProximityPrompt") then obj.HoldDuration = 0 end
-        end
-    else
-        if autoPromptConn then autoPromptConn:Disconnect() autoPromptConn = nil end
-    end
-end)
-
-createCategoryLabel(actPage, "[ PLAYER ESP & GLOW ]", 78)
-
-local nameEspConn = nil
-local nameBillboards = {}
-local function removeNameESP(target)
-    if nameBillboards[target] then pcall(function() nameBillboards[target]:Destroy() end) nameBillboards[target] = nil end
-end
-
-local function addNameESP(target)
-    removeNameESP(target)
-    if target == Player then return end
-    local function setupChar(char)
-        removeNameESP(target)
-        local head = char:WaitForChild("Head", 3)
-        if not head then return end
-        local billboard = Instance.new("BillboardGui")
-        billboard.Name = "STRN_NameESP"
-        billboard.Adornee = head
-        billboard.Size = UDim2.fromOffset(100, 30)
-        billboard.StudsOffset = Vector3.new(0, 1.8, 0)
-        billboard.AlwaysOnTop = true
-        billboard.ZIndexBehavior = Enum.ZIndexBehavior.Global
-        billboard.Parent = head
-
-        local nameLabel = Instance.new("TextLabel")
-        nameLabel.Size = UDim2.new(1, 0, 1, 0)
-        nameLabel.BackgroundTransparency = 1
-        nameLabel.Text = target.DisplayName or target.Name
-        nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-        nameLabel.TextSize = 11
-        nameLabel.Font = Enum.Font.GothamBold
-        nameLabel.TextStrokeTransparency = 0.1
-        nameLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-        nameLabel.Parent = billboard
-        nameBillboards[target] = billboard
-    end
-    if target.Character then setupChar(target.Character) end
-    target.CharacterAdded:Connect(setupChar)
-end
-
-addToggleRow(actPage, "👁️ Name ESP", "Menampilkan nama player lain", 102, function(isOn)
-    if nameEspConn then nameEspConn:Disconnect() nameEspConn = nil end
-    if isOn then
-        for _, p in ipairs(Players:GetPlayers()) do addNameESP(p) end
-        nameEspConn = Players.PlayerAdded:Connect(addNameESP)
-    else
-        for _, p in ipairs(Players:GetPlayers()) do removeNameESP(p) end
-    end
-end)
-
-local tracerConn = nil
-local activeTracers = {}
-local function removeTracer(target)
-    if activeTracers[target] then
-        pcall(function()
-            activeTracers[target].Box:Remove()
-            activeTracers[target].Line:Remove()
-        end)
-        activeTracers[target] = nil
-    end
-end
-
-addToggleRow(actPage, "📦 Box & Tracer ESP", "Kotak & Garis ke player lain", 156, function(isOn)
-    if tracerConn then tracerConn:Disconnect() tracerConn = nil end
-    if not isOn then
-        for _, p in ipairs(Players:GetPlayers()) do removeTracer(p) end
-        return
-    end
-    if not Drawing then
-        showToast("Box & Tracer ESP", "Executor tidak mendukung Drawing API", ACCENT_RED)
-        return
-    end
-    tracerConn = RunService.RenderStepped:Connect(function()
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= Player and p.Character then
-                local char = p.Character
-                local root = char:FindFirstChild("HumanoidRootPart")
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                if root and hum and hum.Health > 0 then
-                    local screenPos, onScreen = Camera:WorldToViewportPoint(root.Position)
-                    if onScreen then
-                        if not activeTracers[p] then
-                            local box = Drawing.new("Square")
-                            box.Visible = false
-                            box.Color = Color3.fromRGB(255, 50, 50)
-                            box.Thickness = 1.5
-                            local line = Drawing.new("Line")
-                            line.Visible = false
-                            line.Color = Color3.fromRGB(255, 50, 50)
-                            line.Thickness = 1.5
-                            activeTracers[p] = { Box = box, Line = line }
-                        end
-                        local data = activeTracers[p]
-                        local head = char:FindFirstChild("Head")
-                        if head then
-                            local topScreen = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.8, 0))
-                            local botScreen = Camera:WorldToViewportPoint(root.Position - Vector3.new(0, 3, 0))
-                            local height = math.abs(topScreen.Y - botScreen.Y)
-                            local width = height * 0.6
-                            data.Box.Size = Vector2.new(width, height)
-                            data.Box.Position = Vector2.new(topScreen.X - width / 2, topScreen.Y)
-                            data.Box.Visible = true
-
-                            data.Line.From = Vector2.new(Camera.ViewportSize.X / 2, 0)
-                            data.Line.To = Vector2.new(topScreen.X, topScreen.Y)
-                            data.Line.Visible = true
-                        end
-                    else removeTracer(p) end
-                else removeTracer(p) end
-            else removeTracer(p) end
-        end
-    end)
-end)
-
-local redGlowConn = nil
-local charHighlights = {}
-local function removeRedGlow(target)
-    if charHighlights[target] then pcall(function() charHighlights[target]:Destroy() end) charHighlights[target] = nil end
-end
-
-local function addRedGlow(target)
-    removeRedGlow(target)
-    if target == Player then return end
-    local function setupChar(char)
-        removeRedGlow(target)
-        local hl = Instance.new("Highlight")
-        hl.Name = "STRN_RedGlow"
-        hl.Adornee = char
-        hl.FillColor = Color3.fromRGB(255, 40, 40)
-        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
-        hl.FillTransparency = 0.4
-        hl.Parent = char
-        charHighlights[target] = hl
-    end
-    if target.Character then setupChar(target.Character) end
-    target.CharacterAdded:Connect(setupChar)
-end
-
-addToggleRow(actPage, "🔴 Red Character Glow", "Mengubah warna avatar player lain", 210, function(isOn)
-    if redGlowConn then redGlowConn:Disconnect() redGlowConn = nil end
-    if isOn then
-        for _, p in ipairs(Players:GetPlayers()) do addRedGlow(p) end
-        redGlowConn = Players.PlayerAdded:Connect(addRedGlow)
-    else
-        for _, p in ipairs(Players:GetPlayers()) do removeRedGlow(p) end
-    end
-end)
-
--- HEALTH BAR ESP (BILLBOARDGUI - KOMPATIBEL DI SEMUA EXECUTOR)
-local healthEspActive = false
-local healthEspPlayerAddedConn = nil
-local healthEspCharConns = {}
-local healthBillboards = {}
-local healthChangedConns = {}
-
-local function removeHealthESP(target)
-    if healthChangedConns[target] then
-        for _, conn in ipairs(healthChangedConns[target]) do
-            pcall(function() conn:Disconnect() end)
-        end
-        healthChangedConns[target] = nil
-    end
-    if healthBillboards[target] then
-        pcall(function() healthBillboards[target]:Destroy() end)
-        healthBillboards[target] = nil
-    end
-end
-
-local function clearHealthCharConn(target)
-    if healthEspCharConns[target] then
-        pcall(function() healthEspCharConns[target]:Disconnect() end)
-        healthEspCharConns[target] = nil
-    end
-end
-
-local function addHealthESP(target)
-    removeHealthESP(target)
-    clearHealthCharConn(target)
-    if target == Player or not healthEspActive then return end
-
-    local function setupChar(char)
-        if not healthEspActive then return end
-        removeHealthESP(target)
-        local head = char:WaitForChild("Head", 3)
-        local hum = char:WaitForChild("Humanoid", 3)
-        if not head or not hum or not healthEspActive then return end
-
-        local billboard = Instance.new("BillboardGui")
-        billboard.Name = "STRN_HealthESP"
-        billboard.Adornee = head
-        billboard.Size = UDim2.fromOffset(74, 22)
-        billboard.StudsOffset = Vector3.new(0, 3.1, 0)
-        billboard.AlwaysOnTop = true
-        billboard.ZIndexBehavior = Enum.ZIndexBehavior.Global
-        billboard.Parent = head
-
-        local hpText = Instance.new("TextLabel")
-        hpText.Size = UDim2.new(1, 0, 0, 12)
-        hpText.Position = UDim2.fromOffset(0, 0)
-        hpText.BackgroundTransparency = 1
-        hpText.TextColor3 = TEXT_MAIN
-        hpText.TextSize = 9
-        hpText.Font = Enum.Font.GothamBold
-        hpText.TextStrokeTransparency = 0.2
-        hpText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-        hpText.Parent = billboard
-
-        local barBg = Instance.new("Frame")
-        barBg.Size = UDim2.new(1, 0, 0, 6)
-        barBg.Position = UDim2.fromOffset(0, 14)
-        barBg.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
-        barBg.BorderSizePixel = 0
-        barBg.Parent = billboard
-
-        local bgCorner = Instance.new("UICorner")
-        bgCorner.CornerRadius = UDim.new(1, 0)
-        bgCorner.Parent = barBg
-
-        local bgStroke = Instance.new("UIStroke")
-        bgStroke.Color = Color3.fromRGB(0, 0, 0)
-        bgStroke.Thickness = 1
-        bgStroke.Transparency = 0.3
-        bgStroke.Parent = barBg
-
-        local barFill = Instance.new("Frame")
-        barFill.Size = UDim2.new(1, 0, 1, 0)
-        barFill.BackgroundColor3 = ACCENT_GREEN
-        barFill.BorderSizePixel = 0
-        barFill.Parent = barBg
-
-        local fillCorner = Instance.new("UICorner")
-        fillCorner.CornerRadius = UDim.new(1, 0)
-        fillCorner.Parent = barFill
-
-        local function updateHealthBar()
-            if not hum or not hum.Parent or not barFill or not barFill.Parent then return end
-            local maxHp = math.max(hum.MaxHealth, 1)
-            local hp = math.clamp(hum.Health, 0, maxHp)
-            local ratio = hp / maxHp
-            barFill.Size = UDim2.new(ratio, 0, 1, 0)
-            hpText.Text = string.format("%d / %d", math.ceil(hp), math.ceil(maxHp))
-
-            if ratio > 0.5 then
-                barFill.BackgroundColor3 = ACCENT_GREEN
-            elseif ratio > 0.25 then
-                barFill.BackgroundColor3 = YELLOW
-            else
-                barFill.BackgroundColor3 = ACCENT_RED
-            end
-        end
-
-        updateHealthBar()
-        healthChangedConns[target] = {
-            hum.HealthChanged:Connect(updateHealthBar),
-            hum:GetPropertyChangedSignal("MaxHealth"):Connect(updateHealthBar)
-        }
-        healthBillboards[target] = billboard
-    end
-
-    if target.Character then task.spawn(setupChar, target.Character) end
-    healthEspCharConns[target] = target.CharacterAdded:Connect(setupChar)
-end
-
-addToggleRow(actPage, "❤️ Health Bar ESP", "Menampilkan bar darah player lain", 264, function(isOn)
-    healthEspActive = isOn
-    if healthEspPlayerAddedConn then
-        healthEspPlayerAddedConn:Disconnect()
-        healthEspPlayerAddedConn = nil
-    end
-    if isOn then
-        for _, p in ipairs(Players:GetPlayers()) do addHealthESP(p) end
-        healthEspPlayerAddedConn = Players.PlayerAdded:Connect(addHealthESP)
-    else
-        for _, p in ipairs(Players:GetPlayers()) do
-            removeHealthESP(p)
-            clearHealthCharConn(p)
-        end
-    end
-end)
-
-Players.PlayerRemoving:Connect(function(p)
-    removeNameESP(p)
-    removeTracer(p)
-    removeRedGlow(p)
-    removeHealthESP(p)
-    clearHealthCharConn(p)
-end)
-
-actPage.CanvasSize = UDim2.new(0, 0, 0, 324)
-
--- ============================================================
--- 3. TAB HOP (DENGAN SMART HTTPS LINK & FILTER OPTIMIZED)
--- ============================================================
-local hopPage = pages.Hop
-
-createCategoryLabel(hopPage, "[ 📊 SERVER INFO ]", 0)
-
-local serverInfoLbl = Instance.new("TextLabel")
-serverInfoLbl.Size = UDim2.new(1, -6, 0, 18)
-serverInfoLbl.Position = UDim2.fromOffset(0, 22)
-serverInfoLbl.BackgroundTransparency = 1
-serverInfoLbl.Text = "Max: " .. game.Players.MaxPlayers .. " • Current: " .. #Players:GetPlayers() .. " • Ping: -- ms"
-serverInfoLbl.TextColor3 = TEXT_SUB
-serverInfoLbl.TextSize = 10
-serverInfoLbl.Font = Enum.Font.GothamMedium
-serverInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
-serverInfoLbl.ZIndex = 116
-serverInfoLbl.Parent = hopPage
-
-local function updateServerInfo()
-    local ping = 0
-    pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
-    serverInfoLbl.Text = "Max: " .. game.Players.MaxPlayers .. " • Current: " .. #Players:GetPlayers() .. " • Ping: " .. ping .. " ms"
-end
-RunService.RenderStepped:Connect(updateServerInfo)
-
-createCategoryLabel(hopPage, "[ 🎯 TARGET & FILTER ]", 46)
-
-local targetInput = Instance.new("TextBox")
-targetInput.Size = UDim2.new(1, -6, 0, 32)
-targetInput.Position = UDim2.fromOffset(0, 68)
-targetInput.BackgroundColor3 = CARD_BG
-targetInput.Text = ""
-targetInput.PlaceholderText = "Target Player (Contoh: 5)"
-targetInput.PlaceholderColor3 = TEXT_SUB
-targetInput.TextColor3 = TEXT_MAIN
-targetInput.TextSize = 11
-targetInput.Font = Enum.Font.GothamMedium
-targetInput.ZIndex = 116
-targetInput.Parent = hopPage
-
-local tCorner = Instance.new("UICorner")
-tCorner.CornerRadius = UDim.new(0, 8)
-tCorner.Parent = targetInput
-
-local exactMatchActive = false
-addToggleRow(hopPage, "🎯 Exact Match", "Server dengan player PERSIS target", 106, function(state)
-    exactMatchActive = state
-end)
-
-local filterPingActive = false
-addToggleRow(hopPage, "🌐 Filter Ping Asia (<100ms)", "Hanya pilih server ping rendah", 160, function(state)
-    filterPingActive = state
-end)
-
-createCategoryLabel(hopPage, "[ 🚀 HOP ACTIONS ]", 214)
-
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -6, 0, 18)
-statusLabel.Position = UDim2.fromOffset(0, 236)
-statusLabel.BackgroundTransparency = 1
-statusLabel.Text = "Status: ✅ Siap (Deep scan aktif)"
-statusLabel.TextColor3 = TEXT_SUB
-statusLabel.TextSize = 9
-statusLabel.Font = Enum.Font.Gotham
-statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-statusLabel.ZIndex = 116
-statusLabel.Parent = hopPage
-
-local hopBtn = Instance.new("TextButton")
-hopBtn.Size = UDim2.new(0.48, -3, 0, 34)
-hopBtn.Position = UDim2.fromOffset(0, 256)
-hopBtn.BackgroundColor3 = ACCENT_BLUE
-hopBtn.Text = "🚀 Hop Sekali"
-hopBtn.TextColor3 = TEXT_MAIN
-hopBtn.TextSize = 10
-hopBtn.Font = Enum.Font.GothamBold
-hopBtn.ZIndex = 116
-hopBtn.Parent = hopPage
-
-local hCorner = Instance.new("UICorner")
-hCorner.CornerRadius = UDim.new(0, 8)
-hCorner.Parent = hopBtn
-
-local autoHopBtn = Instance.new("TextButton")
-autoHopBtn.Size = UDim2.new(0.48, -3, 0, 34)
-autoHopBtn.Position = UDim2.new(0.52, 0, 0, 256)
-autoHopBtn.BackgroundColor3 = BUTTON_BG
-autoHopBtn.Text = "🔁 Auto: OFF"
-autoHopBtn.TextColor3 = TEXT_MAIN
-autoHopBtn.TextSize = 10
-autoHopBtn.Font = Enum.Font.GothamBold
-autoHopBtn.ZIndex = 116
-autoHopBtn.Parent = hopPage
-
-local autoCorner = Instance.new("UICorner")
-autoCorner.CornerRadius = UDim.new(0, 8)
-autoCorner.Parent = autoHopBtn
-
-local stopAutoBtn = Instance.new("TextButton")
-stopAutoBtn.Size = UDim2.new(1, -6, 0, 30)
-stopAutoBtn.Position = UDim2.fromOffset(0, 294)
-stopAutoBtn.BackgroundColor3 = ACCENT_RED
-stopAutoBtn.Text = "⏹️ Stop Auto Hop"
-stopAutoBtn.TextColor3 = TEXT_MAIN
-stopAutoBtn.TextSize = 10
-stopAutoBtn.Font = Enum.Font.GothamBold
-stopAutoBtn.Visible = false
-stopAutoBtn.ZIndex = 116
-stopAutoBtn.Parent = hopPage
-
-local stopAutoCorner = Instance.new("UICorner")
-stopAutoCorner.CornerRadius = UDim.new(0, 8)
-stopAutoCorner.Parent = stopAutoBtn
-
-createCategoryLabel(hopPage, "[ 🔗 CUSTOM JOIN & SHARE ]", 330)
-
-local customJobInput = Instance.new("TextBox")
-customJobInput.Size = UDim2.new(1, -6, 0, 32)
-customJobInput.Position = UDim2.fromOffset(0, 352)
-customJobInput.BackgroundColor3 = CARD_BG
-customJobInput.Text = ""
-customJobInput.PlaceholderText = "Paste Custom JobID Server di sini..."
-customJobInput.PlaceholderColor3 = TEXT_SUB
-customJobInput.TextColor3 = TEXT_MAIN
-customJobInput.TextSize = 10
-customJobInput.Font = Enum.Font.GothamMedium
-customJobInput.ZIndex = 116
-customJobInput.Parent = hopPage
-
-local cjCorner = Instance.new("UICorner")
-cjCorner.CornerRadius = UDim.new(0, 8)
-cjCorner.Parent = customJobInput
-
-local joinJobBtn = Instance.new("TextButton")
-joinJobBtn.Size = UDim2.new(0.48, -3, 0, 32)
-joinJobBtn.Position = UDim2.fromOffset(0, 390)
-joinJobBtn.BackgroundColor3 = ACCENT_BLUE
-joinJobBtn.Text = "⚡ Join Custom JobID"
-joinJobBtn.TextColor3 = TEXT_MAIN
-joinJobBtn.TextSize = 10
-joinJobBtn.Font = Enum.Font.GothamBold
-joinJobBtn.ZIndex = 116
-joinJobBtn.Parent = hopPage
-
-local jjCorner = Instance.new("UICorner")
-jjCorner.CornerRadius = UDim.new(0, 8)
-jjCorner.Parent = joinJobBtn
-
-local copyDeeplinkBtn = Instance.new("TextButton")
-copyDeeplinkBtn.Size = UDim2.new(0.48, -3, 0, 32)
-copyDeeplinkBtn.Position = UDim2.new(0.52, 0, 0, 390)
-copyDeeplinkBtn.BackgroundColor3 = BUTTON_BG
-copyDeeplinkBtn.Text = "📋 Copy Link Server"
-copyDeeplinkBtn.TextColor3 = TEXT_MAIN
-copyDeeplinkBtn.TextSize = 10
-copyDeeplinkBtn.Font = Enum.Font.GothamBold
-copyDeeplinkBtn.ZIndex = 116
-copyDeeplinkBtn.Parent = hopPage
-
-local cdCorner = Instance.new("UICorner")
-cdCorner.CornerRadius = UDim.new(0, 8)
-cdCorner.Parent = copyDeeplinkBtn
-
-createCategoryLabel(hopPage, "[ 🔄 HISTORY & BLACKLIST ]", 428)
-
-local rejoinBtn = createStandardBtn(hopPage, "🔄 Rejoin Server Saat Ini", 450)
-local rejoinPrevBtn = createStandardBtn(hopPage, "⏮️ Rejoin Server Sebelumnya (History)", 488)
-local resetBlacklistBtn = createStandardBtn(hopPage, "🧹 Reset Blacklist Manual (TTL: 15 Mnt)", 526)
-
--- LOGIKA HOP DENGAN FILTER PING & SORTING
-local isHopInProcess = false
-local isAutoHoping = false
-local autoHopRunning = false
-
-local function FetchServerList(cursor)
-    local url = "https://games.roblox.com/v1/games/" .. tostring(PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100"
-    if cursor and cursor ~= "" then url = url .. "&cursor=" .. tostring(cursor) end
-    local success, response = pcall(function() return game:HttpGet(url) end)
-    if success and response and response ~= "" then
-        local decodeSuccess, decoded = pcall(function() return HttpService:JSONDecode(response) end)
-        if decodeSuccess and decoded and decoded.data then return decoded.data, decoded.nextPageCursor end
-    end
-    return nil, nil
-end
-
-local function HopServer()
-    if isHopInProcess then return end
-    local target = tonumber(targetInput.Text)
-    if not target then
-        statusLabel.Text = "❌ Masukkan angka jumlah player!"
-        statusLabel.TextColor3 = ACCENT_RED
-        showToast("Server Hop", "Masukkan angka jumlah player!", ACCENT_RED)
-        return
-    end
-
-    isHopInProcess = true
-    target = math.clamp(target, 0, game.Players.MaxPlayers)
-
-    statusLabel.Text = "🔍 Memindai server (Deep Scan)..."
-    statusLabel.TextColor3 = YELLOW
-    hopBtn.Text = "⏳ Mencari..."
-    showToast("Server Hop", "Memindai daftar server...", ACCENT_BLUE)
-
-    task.spawn(function()
-        local candidateServers = {}
-        local currentCursor = ""
-        local pagesFetched = 0
-
-        while pagesFetched < 5 do
-            pagesFetched = pagesFetched + 1
-            local servers, nextCursor = FetchServerList(currentCursor)
-            if servers then
-                for _, server in ipairs(servers) do
-                    local serverId = tostring(server.id)
-                    local playing = tonumber(server.playing) or 0
-                    local maxP = tonumber(server.maxPlayers) or 0
-                    local pingVal = tonumber(server.ping) or 999
-
-                    if serverId ~= JobId and not blacklistedServers[serverId] then
-                        local passesPing = (not filterPingActive) or (pingVal <= 100)
-                        if passesPing then
-                            if exactMatchActive then
-                                if playing == target then 
-                                    table.insert(candidateServers, {id = serverId, playing = playing}) 
-                                end
-                            else
-                                if playing <= target and playing < maxP then 
-                                    table.insert(candidateServers, {id = serverId, playing = playing}) 
-                                end
-                            end
-                        end
-                    end
-                end
-            else break end
-
-            if not nextCursor or nextCursor == "" then break end
-            currentCursor = nextCursor
-            task.wait(0.15)
-        end
-
-        if #candidateServers > 0 then
-            table.sort(candidateServers, function(a, b) return a.playing > b.playing end)
-            local topMatchCount = math.min(#candidateServers, 3)
-            math.randomseed(tick())
-            local chosen = candidateServers[math.random(1, topMatchCount)]
-
-            blacklistedServers[chosen.id] = os.time()
-            saveBlacklist()
-            saveServerHistory()
-
-            statusLabel.Text = "✅ Ditemukan! (" .. chosen.playing .. " player)"
-            statusLabel.TextColor3 = ACCENT_GREEN
-            hopBtn.Text = "🚀 Hop Sekali"
-            showToast("Server Hop", "Teleportasi ke server...", ACCENT_GREEN)
-
-            TeleportService:TeleportToPlaceInstance(PlaceId, chosen.id, Player)
-        else
-            statusLabel.Text = exactMatchActive and ("❌ Tidak ada server (" .. target .. " player)") or "❌ Server tak ditemukan"
-            statusLabel.TextColor3 = ACCENT_RED
-            hopBtn.Text = "🚀 Hop Sekali"
-            showToast("Server Hop", "Server tak ditemukan!", ACCENT_RED)
-        end
-        isHopInProcess = false
-    end)
-end
-
-local function startAutoHop()
-    local target = tonumber(targetInput.Text)
-    if not target then
-        statusLabel.Text = "❌ Masukkan angka target player!"
-        statusLabel.TextColor3 = ACCENT_RED
-        showToast("Auto Hop", "Masukkan angka target player!", ACCENT_RED)
-        return
-    end
-    if isAutoHoping then return end
-    isAutoHoping = true
-    autoHopRunning = true
-    autoHopBtn.Text = "🔁 Auto: ON"
-    autoHopBtn.BackgroundColor3 = ACCENT_BLUE
-    stopAutoBtn.Visible = true
-    statusLabel.Text = "🔄 Auto Hop aktif..."
-    statusLabel.TextColor3 = YELLOW
-    showToast("Auto Hop", "Auto Hop Diaktifkan", ACCENT_GREEN)
-
-    task.spawn(function()
-        while autoHopRunning do
-            local currentTarget = tonumber(targetInput.Text) or 5
-            currentTarget = math.clamp(currentTarget, 0, game.Players.MaxPlayers)
-            local currentPlayers = #Players:GetPlayers()
-            local shouldHop = exactMatchActive and (currentPlayers ~= currentTarget) or (currentPlayers > currentTarget)
-
-            if shouldHop and not isHopInProcess then
-                HopServer()
-                task.wait(6)
-            else
-                statusLabel.Text = "🔄 Normal (" .. currentPlayers .. " player)"
-                statusLabel.TextColor3 = TEXT_SUB
-            end
-            task.wait(3)
-        end
-    end)
-end
-
-local function stopAutoHop()
-    autoHopRunning = false
-    isAutoHoping = false
-    autoHopBtn.Text = "🔁 Auto: OFF"
-    autoHopBtn.BackgroundColor3 = BUTTON_BG
-    stopAutoBtn.Visible = false
-    statusLabel.Text = "Status: ✅ Siap"
-    statusLabel.TextColor3 = TEXT_SUB
-    showToast("Auto Hop", "Auto Hop Dihentikan", ACCENT_BLUE)
-end
-
-hopBtn.MouseButton1Click:Connect(HopServer)
-autoHopBtn.MouseButton1Click:Connect(function()
-    if isAutoHoping then stopAutoHop() else startAutoHop() end
-end)
-stopAutoBtn.MouseButton1Click:Connect(stopAutoHop)
-
-joinJobBtn.MouseButton1Click:Connect(function()
-    local job = customJobInput.Text:gsub("%s+", "")
-    if job ~= "" then
-        showToast("Custom Join", "Teleportasi ke JobID...", ACCENT_BLUE)
-        blacklistedServers[job] = os.time()
-        saveBlacklist()
-        saveServerHistory()
-        TeleportService:TeleportToPlaceInstance(PlaceId, job, Player)
-    else
-        showToast("Custom Join", "Masukkan JobID valid!", ACCENT_RED)
-    end
-end)
-
--- SMART HTTPS LINK (OTOMATIS BIRU DI WHATSAPP)
-copyDeeplinkBtn.MouseButton1Click:Connect(function()
-    local generatedLink = ""
-    
-    if game.PrivateServerId ~= "" and game.PrivateServerOwnerId ~= 0 then
-        generatedLink = "https://www.roblox.com/games/" .. tostring(PlaceId) .. "?privateServerLinkCode=" .. tostring(game.PrivateServerId)
-    else
-        generatedLink = "https://www.roblox.com/games/start?placeId=" .. tostring(PlaceId) .. "&gameInstanceId=" .. tostring(JobId)
-    end
-
-    if setclipboard then
-        pcall(function() setclipboard(generatedLink) end)
-        showToast("Copy Link", "Link server berhasil disalin!", ACCENT_GREEN)
-    else
-        showToast("Copy Link", "Executor tak mendukung clipboard!", ACCENT_RED)
-    end
-end)
-
-rejoinBtn.MouseButton1Click:Connect(function()
-    showToast("Rejoin Server", "Menghubungkan ulang...", ACCENT_BLUE)
-    saveServerHistory()
-    TeleportService:TeleportToPlaceInstance(PlaceId, JobId, Player)
-end)
-
-rejoinPrevBtn.MouseButton1Click:Connect(function()
-    if #serverHistory >= 2 then
-        local prevJob = serverHistory[2]
-        showToast("Rejoin History", "Teleport ke server sebelumnya...", ACCENT_BLUE)
-        saveServerHistory()
-        TeleportService:TeleportToPlaceInstance(PlaceId, prevJob, Player)
-    else
-        showToast("Rejoin History", "Belum ada riwayat server!", ACCENT_RED)
-    end
-end)
-
-resetBlacklistBtn.MouseButton1Click:Connect(function()
-    table.clear(blacklistedServers)
-    blacklistedServers[JobId] = os.time()
-    saveBlacklist()
-    showToast("Reset Blacklist", "Daftar blacklist telah dikosongkan", ACCENT_GREEN)
-end)
-
-TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
-    statusLabel.Text = "❌ Teleport Gagal! Mencoba lagi..."
-    statusLabel.TextColor3 = ACCENT_RED
-    showToast("Teleport Error", errorMessage or "Teleportasi gagal!", ACCENT_RED)
-    isHopInProcess = false
-    if autoHopRunning then task.wait(2) HopServer() end
-end)
-
-hopPage.CanvasSize = UDim2.new(0, 0, 0, 570)
-
--- ============================================================
--- 4. TAB GFX
--- ============================================================
-local gfxPage = pages.Gfx
-
-createCategoryLabel(gfxPage, "[ PERFORMANCE & OPTIMIZATION ]", 0)
-
-local originalMaterials = {}
-local originalGlobalShadows = Lighting.GlobalShadows
-
-local function restoreGraphics()
-    Lighting.GlobalShadows = originalGlobalShadows
-    for part, originalMat in pairs(originalMaterials) do
-        if part and part.Parent then part.Material = originalMat end
-    end
-    for _, v in ipairs(workspace:GetDescendants()) do
-        if v:IsA("ParticleEmitter") or v:IsA("Trail") then v.Enabled = true end
-    end
-    table.clear(originalMaterials)
-end
-
-addToggleRow(gfxPage, "📉 Low Graphics", "Mode Anti-Lag (Material Smooth)", 24, function(isOn)
-    if isOn then
-        originalGlobalShadows = Lighting.GlobalShadows
-        Lighting.GlobalShadows = false
-        for _, v in ipairs(workspace:GetDescendants()) do
-            if v:IsA("BasePart") then
-                if not originalMaterials[v] then originalMaterials[v] = v.Material end
-                v.Material = Enum.Material.SmoothPlastic
-            elseif v:IsA("ParticleEmitter") or v:IsA("Trail") then v.Enabled = false end
-        end
-    else restoreGraphics() end
-end)
-
-local hidePlayersActive = false
-local hidePlayersConn = nil
-local playerAddedConns = {}
-local childAddedConns = {}
-
-local function setPartTransparency(part, transparencyValue)
-    if part:IsA("BasePart") or part:IsA("Decal") then
-        part.Transparency = transparencyValue
-    elseif part:IsA("ParticleEmitter") or part:IsA("Sparkles") or part:IsA("Fire") or part:IsA("Beam") or part:IsA("Trail") then
-        part.Enabled = (transparencyValue == 0)
-    end
-end
-
-local function applyHideToCharacter(character, hide)
-    if not character then return end
-    local transVal = hide and 1 or 0
-    for _, part in ipairs(character:GetDescendants()) do
-        if part.Name ~= "HumanoidRootPart" then setPartTransparency(part, transVal) end
-    end
-end
-
-local function monitorCharacterAccessories(character)
-    if not character then return end
-    local conn = character.ChildAdded:Connect(function(child)
-        if hidePlayersActive then
-            task.wait(0.1)
-            applyHideToCharacter(child, true)
-            for _, descendant in ipairs(child:GetDescendants()) do setPartTransparency(descendant, 1) end
-        end
-    end)
-    table.insert(childAddedConns, conn)
-end
-
-local function toggleHidePlayers(state)
-    hidePlayersActive = state
-    if hidePlayersConn then hidePlayersConn:Disconnect() hidePlayersConn = nil end
-    for _, conn in ipairs(playerAddedConns) do conn:Disconnect() end
-    for _, conn in ipairs(childAddedConns) do conn:Disconnect() end
-    table.clear(playerAddedConns)
-    table.clear(childAddedConns)
-
-    for _, targetPlayer in ipairs(Players:GetPlayers()) do
-        if targetPlayer ~= Player and targetPlayer.Character then
-            applyHideToCharacter(targetPlayer.Character, hidePlayersActive)
-            if hidePlayersActive then monitorCharacterAccessories(targetPlayer.Character) end
-        end
-    end
-
-    if hidePlayersActive then
-        local function onCharAdded(targetPlayer, char)
-            if not hidePlayersActive then return end
-            applyHideToCharacter(char, true)
-            monitorCharacterAccessories(char)
             task.spawn(function()
-                task.wait(0.5)
-                if hidePlayersActive and char and char.Parent then applyHideToCharacter(char, true) end
+                local content, isReady = Players:GetUserThumbnailAsync(targetP.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+                if isReady and ava and ava.Parent then ava.Image = content end
+            end)
+
+            local nameLbl = Instance.new("TextLabel")
+            nameLbl.Size = UDim2.new(1, -165, 0, 18)
+            nameLbl.Position = UDim2.fromOffset(50, 10)
+            nameLbl.BackgroundTransparency = 1
+            nameLbl.Text = targetP.DisplayName
+            nameLbl.TextColor3 = TEXT_MAIN
+            nameLbl.TextSize = 11
+            nameLbl.Font = Enum.Font.GothamBold
+            nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+            nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            nameLbl.ZIndex = 117
+            nameLbl.Parent = pCard
+
+            local userLbl = Instance.new("TextLabel")
+            userLbl.Size = UDim2.new(1, -165, 0, 16)
+            userLbl.Position = UDim2.fromOffset(50, 28)
+            userLbl.BackgroundTransparency = 1
+            userLbl.Text = "@" .. targetP.Name
+            userLbl.TextColor3 = TEXT_SUB
+            userLbl.TextSize = 9
+            userLbl.Font = Enum.Font.Gotham
+            userLbl.TextXAlignment = Enum.TextXAlignment.Left
+            userLbl.TextTruncate = Enum.TextTruncate.AtEnd
+            userLbl.ZIndex = 117
+            userLbl.Parent = pCard
+
+            -- SPECTATE
+            local spectBtn = Instance.new("TextButton")
+            spectBtn.Size = UDim2.fromOffset(36, 26)
+            spectBtn.Position = UDim2.new(1, -122, 0.5, -13)
+            spectBtn.BackgroundColor3 = (spectatingPlayer == targetP) and ACCENT_RED or SPECT_COLOR
+            spectBtn.Text = (spectatingPlayer == targetP) and "STOP" or "SPECT"
+            spectBtn.TextColor3 = TEXT_MAIN
+            spectBtn.TextSize = 8
+            spectBtn.Font = Enum.Font.GothamBold
+            spectBtn.AutoButtonColor = false
+            spectBtn.ZIndex = 118
+            spectBtn.Parent = pCard
+
+            local sCorner = Instance.new("UICorner")
+            sCorner.CornerRadius = UDim.new(0, 6)
+            sCorner.Parent = spectBtn
+
+            spectBtn.MouseButton1Click:Connect(function()
+                if spectatingPlayer == targetP then
+                    stopSpectating(true)
+                    showToast("Spectate", "Kamera kembali normal", ACCENT_BLUE)
+                else
+                    -- Jika orbit sedang jalan, matikan orbit agar kamera tidak bentrok
+                    if isOrbiting then stopOrbit(false) end
+                    stopSpectating(true)
+                    spectatingPlayer = targetP
+                    spectatorConn = RunService.RenderStepped:Connect(function()
+                        if spectatingPlayer then
+                            local tHum = getHumanoid(spectatingPlayer)
+                            if tHum then
+                                Camera.CameraSubject = tHum
+                            end
+                        else
+                            stopSpectating()
+                        end
+                    end)
+                    showToast("Spectate Target", "Mengamati " .. targetP.DisplayName, ACCENT_GREEN)
+                end
+                refreshPlayerList()
+            end)
+
+            -- RIDE (OTOMATIS MATIKAN ORBIT JIKA BERPINDAH DARI ORBIT)
+            local rideBtn = Instance.new("TextButton")
+            rideBtn.Size = UDim2.fromOffset(36, 26)
+            rideBtn.Position = UDim2.new(1, -82, 0.5, -13)
+            rideBtn.BackgroundColor3 = (ridingPlayer == targetP) and ACCENT_RED or RIDE_COLOR
+            rideBtn.Text = (ridingPlayer == targetP) and "STOP" or "RIDE"
+            rideBtn.TextColor3 = TEXT_MAIN
+            rideBtn.TextSize = 8
+            rideBtn.Font = Enum.Font.GothamBold
+            rideBtn.AutoButtonColor = false
+            rideBtn.ZIndex = 118
+            rideBtn.Parent = pCard
+
+            local rCorner = Instance.new("UICorner")
+            rCorner.CornerRadius = UDim.new(0, 6)
+            rCorner.Parent = rideBtn
+
+            rideBtn.MouseButton1Click:Connect(function()
+                if ridingPlayer == targetP then
+                    stopRide(true)
+                    showToast("Ride Player", "Berhenti menunggangi", ACCENT_BLUE)
+                else
+                    if isOrbiting then
+                        stopOrbit(true)
+                    end
+                    if spectatingPlayer then
+                        stopSpectating(true)
+                    end
+                    stopRide(true)
+                    ridingPlayer = targetP
+                    rideConn = RunService.Heartbeat:Connect(function()
+                        if ridingPlayer then
+                            local tRoot = getRoot(ridingPlayer)
+                            local myRoot = getRoot()
+                            if tRoot and myRoot then
+                                myRoot.CFrame = CFrame.new(tRoot.Position + RIDE_OFFSET)
+                                myRoot.AssemblyLinearVelocity = Vector3.zero
+                            end
+                        else
+                            stopRide()
+                        end
+                    end)
+                    showToast("Ride Player", "Menunggangi " .. targetP.DisplayName, ACCENT_GREEN)
+                end
+                refreshPlayerList()
+            end)
+
+            -- TP (OTOMATIS MATIKAN ORBIT & RIDE AGAR LANGSUNG PINDAH)
+            local tpBtn = Instance.new("TextButton")
+            tpBtn.Size = UDim2.fromOffset(36, 26)
+            tpBtn.Position = UDim2.new(1, -42, 0.5, -13)
+            tpBtn.BackgroundColor3 = ACCENT_BLUE
+            tpBtn.Text = "TP"
+            tpBtn.TextColor3 = TEXT_MAIN
+            tpBtn.TextSize = 8
+            tpBtn.Font = Enum.Font.GothamBold
+            tpBtn.AutoButtonColor = false
+            tpBtn.ZIndex = 118
+            tpBtn.Parent = pCard
+
+            local tCorner = Instance.new("UICorner")
+            tCorner.CornerRadius = UDim.new(0, 6)
+            tCorner.Parent = tpBtn
+
+            tpBtn.MouseButton1Click:Connect(function()
+                if isOrbiting then stopOrbit(true) end
+                if ridingPlayer then stopRide(true) end
+                local root = getRoot()
+                local tRoot = getRoot(targetP)
+                if root and tRoot then
+                    root.CFrame = tRoot.CFrame * CFrame.new(0, 0, -3)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    showToast("Teleport Player", "Teleport ke " .. targetP.DisplayName, ACCENT_BLUE)
+                end
+                refreshPlayerList()
             end)
         end
+    end
+    playerScroll.CanvasSize = UDim2.new(0, 0, 0, idx * 64)
+end
 
-        for _, targetPlayer in ipairs(Players:GetPlayers()) do
-            if targetPlayer ~= Player then
-                local conn = targetPlayer.CharacterAdded:Connect(function(char) onCharAdded(targetPlayer, char) end)
-                table.insert(playerAddedConns, conn)
-            end
+refreshPlayerList()
+Players.PlayerAdded:Connect(refreshPlayerList)
+Players.PlayerRemoving:Connect(function(p)
+    if spectatingPlayer == p then stopSpectating(true) end
+    if ridingPlayer == p then stopRide(true) end
+    if selectedOrbitTarget == p then
+        stopOrbit(true)
+        selectedOrbitTarget = nil
+    end
+    refreshPlayerList()
+end)
+
+-- ============================================================
+-- 3. TAB TROLL (VARIASI ORBIT + OTOMATIS MATIKAN RIDE/SPECT)
+-- ============================================================
+local trollPage = pages.Troll
+trollPage.CanvasSize = UDim2.new(0, 0, 0, 220)
+
+local dropBtn = Instance.new("TextButton")
+dropBtn.Size = UDim2.new(1, -6, 0, 40)
+dropBtn.Position = UDim2.fromOffset(0, 0)
+dropBtn.BackgroundColor3 = CARD_BG
+dropBtn.Text = "   ▼ Select Target Orbit"
+dropBtn.TextColor3 = TEXT_MAIN
+dropBtn.TextSize = 11
+dropBtn.Font = Enum.Font.GothamBold
+dropBtn.TextXAlignment = Enum.TextXAlignment.Left
+dropBtn.AutoButtonColor = false
+dropBtn.ZIndex = 150
+dropBtn.Parent = trollPage
+
+local dropCorner = Instance.new("UICorner")
+dropCorner.CornerRadius = UDim.new(0, 8)
+dropCorner.Parent = dropBtn
+
+local dropListFrame = Instance.new("ScrollingFrame")
+dropListFrame.Size = UDim2.new(1, -6, 0, 140)
+dropListFrame.Position = UDim2.fromOffset(0, 44)
+dropListFrame.BackgroundColor3 = CARD_BG
+dropListFrame.BorderSizePixel = 0
+dropListFrame.Visible = false
+dropListFrame.ZIndex = 300
+dropListFrame.Parent = trollPage
+
+local dropListCorner = Instance.new("UICorner")
+dropListCorner.CornerRadius = UDim.new(0, 8)
+dropListCorner.Parent = dropListFrame
+
+local function updateOrbitDropdown()
+    for _, c in ipairs(dropListFrame:GetChildren()) do
+        if c:IsA("TextButton") then c:Destroy() end
+    end
+
+    local plist = Players:GetPlayers()
+    local count = 0
+    for _, targetP in ipairs(plist) do
+        if targetP ~= Player then
+            count = count + 1
+            local itemBtn = Instance.new("TextButton")
+            itemBtn.Size = UDim2.new(1, 0, 0, 42)
+            itemBtn.Position = UDim2.fromOffset(0, (count - 1) * 44)
+            itemBtn.BackgroundColor3 = BUTTON_BG
+            itemBtn.BorderSizePixel = 0
+            itemBtn.Text = ""
+            itemBtn.ZIndex = 301
+            itemBtn.Parent = dropListFrame
+
+            local ava = Instance.new("ImageLabel")
+            ava.Size = UDim2.fromOffset(30, 30)
+            ava.Position = UDim2.fromOffset(6, 6)
+            ava.BackgroundColor3 = CARD_BG
+            ava.BorderSizePixel = 0
+            ava.Image = "rbxassetid://6031082533"
+            ava.ZIndex = 302
+            ava.Parent = itemBtn
+
+            local avaCorner = Instance.new("UICorner")
+            avaCorner.CornerRadius = UDim.new(1, 0)
+            avaCorner.Parent = ava
+
+            task.spawn(function()
+                local content, isReady = Players:GetUserThumbnailAsync(targetP.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+                if isReady and ava and ava.Parent then ava.Image = content end
+            end)
+
+            local dName = Instance.new("TextLabel")
+            dName.Size = UDim2.new(1, -45, 0, 16)
+            dName.Position = UDim2.fromOffset(42, 5)
+            dName.BackgroundTransparency = 1
+            dName.Text = targetP.DisplayName
+            dName.TextColor3 = TEXT_MAIN
+            dName.TextSize = 10
+            dName.Font = Enum.Font.GothamBold
+            dName.TextXAlignment = Enum.TextXAlignment.Left
+            dName.TextTruncate = Enum.TextTruncate.AtEnd
+            dName.ZIndex = 302
+            dName.Parent = itemBtn
+
+            local uName = Instance.new("TextLabel")
+            uName.Size = UDim2.new(1, -45, 0, 14)
+            uName.Position = UDim2.fromOffset(42, 21)
+            uName.BackgroundTransparency = 1
+            uName.Text = "@" .. targetP.Name
+            uName.TextColor3 = TEXT_SUB
+            uName.TextSize = 8
+            uName.Font = Enum.Font.Gotham
+            uName.TextXAlignment = Enum.TextXAlignment.Left
+            uName.TextTruncate = Enum.TextTruncate.AtEnd
+            uName.ZIndex = 302
+            uName.Parent = itemBtn
+
+            itemBtn.MouseButton1Click:Connect(function()
+                selectedOrbitTarget = targetP
+                dropBtn.Text = "   ▼ Target: " .. targetP.DisplayName
+                dropListFrame.Visible = false
+            end)
         end
+    end
+    dropListFrame.CanvasSize = UDim2.new(0, 0, 0, count * 44)
+end
 
-        hidePlayersConn = Players.PlayerAdded:Connect(function(targetPlayer)
-            local conn = targetPlayer.CharacterAdded:Connect(function(char) onCharAdded(targetPlayer, char) end)
-            table.insert(playerAddedConns, conn)
-        end)
+dropBtn.MouseButton1Click:Connect(function()
+    updateOrbitDropdown()
+    dropListFrame.Visible = not dropListFrame.Visible
+end)
+
+-- PILIHAN VARIASI ORBIT (CLASSIC / MAJU MUNDUR / ABSTRAK)
+local modeCard = Instance.new("Frame")
+modeCard.Size = UDim2.new(1, -6, 0, 42)
+modeCard.Position = UDim2.fromOffset(0, 48)
+modeCard.BackgroundColor3 = CARD_BG
+modeCard.BorderSizePixel = 0
+modeCard.ZIndex = 116
+modeCard.Parent = trollPage
+
+local modeCardCorner = Instance.new("UICorner")
+modeCardCorner.CornerRadius = UDim.new(0, 8)
+modeCardCorner.Parent = modeCard
+
+local modeOptions = {
+    { id = "Classic", label = "🌀 Classic" },
+    { id = "MajuMundur", label = "↕️ Maju-Mundur" },
+    { id = "Abstrak", label = "🔀 Abstrak" }
+}
+local modeButtons = {}
+
+local function refreshModeButtons()
+    for _, obj in ipairs(modeButtons) do
+        obj.Button.BackgroundColor3 = (orbitMode == obj.Id) and ACCENT_BLUE or BUTTON_BG
     end
 end
 
-addToggleRow(gfxPage, "👤 Hide Other Players", "Sembunyikan player lain (FPS Boost)", 78, function(isOn)
-    toggleHidePlayers(isOn)
-end)
+for i, opt in ipairs(modeOptions) do
+    local mBtn = Instance.new("TextButton")
+    mBtn.Size = UDim2.new(1 / 3, -6, 0, 28)
+    mBtn.Position = UDim2.new((i - 1) / 3, 4, 0.5, -14)
+    mBtn.BackgroundColor3 = (opt.id == orbitMode) and ACCENT_BLUE or BUTTON_BG
+    mBtn.BorderSizePixel = 0
+    mBtn.Text = opt.label
+    mBtn.TextColor3 = TEXT_MAIN
+    mBtn.TextSize = 9
+    mBtn.Font = Enum.Font.GothamBold
+    mBtn.AutoButtonColor = false
+    mBtn.ZIndex = 118
+    mBtn.Parent = modeCard
 
-addToggleRow(gfxPage, "🔋 Limit 30 FPS", "Penghemat baterai saat AFK", 132, function(isOn)
-    if setfpscap then setfpscap(isOn and 30 or 240) end
-end)
+    local mCorner = Instance.new("UICorner")
+    mCorner.CornerRadius = UDim.new(0, 6)
+    mCorner.Parent = mBtn
 
-local fpsHudFrame = nil
-local fpsHudConn = nil
+    table.insert(modeButtons, { Id = opt.id, Button = mBtn })
 
-addToggleRow(gfxPage, "📊 FPS & Ping Display", "Tampilkan HUD performa di layar", 186, function(isOn)
-    if isOn then
-        if not fpsHudFrame then
-            fpsHudFrame = Instance.new("Frame")
-            fpsHudFrame.Name = "STRN_ModernHud"
-            fpsHudFrame.Size = UDim2.fromOffset(200, 34)
-            fpsHudFrame.Position = UDim2.new(1, -210, 0.05, 0)
-            fpsHudFrame.BackgroundColor3 = BG_COLOR
-            fpsHudFrame.BackgroundTransparency = 0.2
-            fpsHudFrame.BorderSizePixel = 0
-            fpsHudFrame.ZIndex = 9999999
-            fpsHudFrame.Active = true
-            fpsHudFrame.Parent = gui
+    mBtn.MouseButton1Click:Connect(function()
+        orbitMode = opt.id
+        refreshModeButtons()
+        showToast("Orbit Mode", "Mode diubah: " .. opt.label, ACCENT_BLUE)
+    end)
+end
 
-            local mainCorner = Instance.new("UICorner")
-            mainCorner.CornerRadius = UDim.new(0, 10)
-            mainCorner.Parent = fpsHudFrame
+addSliderRow(trollPage, "Orbit Speed", 98, 1, 10, 2, function(val) orbitSpeed = val end)
 
-            local mainStroke = Instance.new("UIStroke")
-            mainStroke.Color = Color3.fromRGB(70, 70, 85)
-            mainStroke.Transparency = 0.3
-            mainStroke.Thickness = 1.2
-            mainStroke.Parent = fpsHudFrame
+orbitToggleBtn = Instance.new("TextButton")
+orbitToggleBtn.Size = UDim2.new(1, -6, 0, 42)
+orbitToggleBtn.Position = UDim2.fromOffset(0, 154)
+orbitToggleBtn.BackgroundColor3 = ACCENT_RED
+orbitToggleBtn.Text = "🌀 Start Orbit"
+orbitToggleBtn.TextColor3 = TEXT_MAIN
+orbitToggleBtn.TextSize = 12
+orbitToggleBtn.Font = Enum.Font.GothamBold
+orbitToggleBtn.AutoButtonColor = false
+orbitToggleBtn.ZIndex = 116
+orbitToggleBtn.Parent = trollPage
 
-            local fpsCard = Instance.new("Frame")
-            fpsCard.Name = "FPSCard"
-            fpsCard.Size = UDim2.new(0.5, -6, 1, -8)
-            fpsCard.Position = UDim2.fromOffset(4, 4)
-            fpsCard.BackgroundColor3 = CARD_BG
-            fpsCard.BorderSizePixel = 0
-            fpsCard.ZIndex = 9999999
-            fpsCard.Parent = fpsHudFrame
+local orbitCorner = Instance.new("UICorner")
+orbitCorner.CornerRadius = UDim.new(0, 8)
+orbitCorner.Parent = orbitToggleBtn
 
-            local fpsCorner = Instance.new("UICorner")
-            fpsCorner.CornerRadius = UDim.new(0, 7)
-            fpsCorner.Parent = fpsCard
-
-            local fpsDot = Instance.new("Frame")
-            fpsDot.Name = "FPSDot"
-            fpsDot.Size = UDim2.fromOffset(6, 6)
-            fpsDot.Position = UDim2.new(0, 6, 0.5, -3)
-            fpsDot.BackgroundColor3 = ACCENT_GREEN
-            fpsDot.BorderSizePixel = 0
-            fpsDot.ZIndex = 10000000
-            fpsDot.Parent = fpsCard
-
-            local fpsDotCorner = Instance.new("UICorner")
-            fpsDotCorner.CornerRadius = UDim.new(1, 0)
-            fpsDotCorner.Parent = fpsDot
-
-            local fpsLabel = Instance.new("TextLabel")
-            fpsLabel.Name = "FPSLabel"
-            fpsLabel.Size = UDim2.new(1, -16, 1, 0)
-            fpsLabel.Position = UDim2.fromOffset(16, 0)
-            fpsLabel.BackgroundTransparency = 1
-            fpsLabel.Text = "-- FPS"
-            fpsLabel.TextColor3 = TEXT_MAIN
-            fpsLabel.TextSize = 10
-            fpsLabel.Font = Enum.Font.GothamBold
-            fpsLabel.TextXAlignment = Enum.TextXAlignment.Left
-            fpsLabel.ZIndex = 10000000
-            fpsLabel.Parent = fpsCard
-
-            local pingCard = Instance.new("Frame")
-            pingCard.Name = "PingCard"
-            pingCard.Size = UDim2.new(0.5, -6, 1, -8)
-            pingCard.Position = UDim2.new(0.5, 2, 0, 4)
-            pingCard.BackgroundColor3 = CARD_BG
-            pingCard.BorderSizePixel = 0
-            pingCard.ZIndex = 9999999
-            pingCard.Parent = fpsHudFrame
-
-            local pingCorner = Instance.new("UICorner")
-            pingCorner.CornerRadius = UDim.new(0, 7)
-            pingCorner.Parent = pingCard
-
-            local pingDot = Instance.new("Frame")
-            pingDot.Name = "PingDot"
-            pingDot.Size = UDim2.fromOffset(6, 6)
-            pingDot.Position = UDim2.new(0, 6, 0.5, -3)
-            pingDot.BackgroundColor3 = ACCENT_GREEN
-            pingDot.BorderSizePixel = 0
-            pingDot.ZIndex = 10000000
-            pingDot.Parent = pingCard
-
-            local pingDotCorner = Instance.new("UICorner")
-            pingDotCorner.CornerRadius = UDim.new(1, 0)
-            pingDotCorner.Parent = pingDot
-
-            local pingLabel = Instance.new("TextLabel")
-            pingLabel.Name = "PingLabel"
-            pingLabel.Size = UDim2.new(1, -16, 1, 0)
-            pingLabel.Position = UDim2.fromOffset(16, 0)
-            pingLabel.BackgroundTransparency = 1
-            pingLabel.Text = "-- ms"
-            pingLabel.TextColor3 = TEXT_MAIN
-            pingLabel.TextSize = 10
-            pingLabel.Font = Enum.Font.GothamBold
-            pingLabel.TextXAlignment = Enum.TextXAlignment.Left
-            pingLabel.ZIndex = 10000000
-            pingLabel.Parent = pingCard
-
-            enableDrag(fpsHudFrame, fpsHudFrame)
+orbitToggleBtn.MouseButton1Click:Connect(function()
+    if isOrbiting then
+        stopOrbit(true)
+        showToast("Orbit Troll", "Orbit & Spectate Dihentikan", ACCENT_BLUE)
+    else
+        if not selectedOrbitTarget then
+            showToast("Orbit Troll", "Pilih target player dulu!", ACCENT_RED)
+            return
         end
 
-        fpsHudFrame.Visible = true
+        -- OTOMATIS MATIKAN RIDE & SPECTATE SEBELUM MULAI ORBIT
+        if ridingPlayer then stopRide(true) end
+        if spectatingPlayer then stopSpectating(true) end
+        refreshPlayerList()
 
-        local lastUpdate = tick()
-        local frameCount = 0
+        isOrbiting = true
+        orbitToggleBtn.Text = "🛑 Stop Orbit"
+        orbitToggleBtn.BackgroundColor3 = ACCENT_BLUE
+        showToast("Orbit Troll", "Orbit (" .. orbitMode .. ") -> " .. selectedOrbitTarget.DisplayName, ACCENT_GREEN)
 
-        fpsHudConn = RunService.RenderStepped:Connect(function()
-            frameCount = frameCount + 1
-            local now = tick()
-            if now - lastUpdate >= 0.4 then
-                local elapsed = now - lastUpdate
-                local fps = math.floor(frameCount / elapsed)
-                frameCount = 0
-                lastUpdate = now
+        orbitAngle = 0
+        abstractTimer = 0
+        orbitConn = RunService.Heartbeat:Connect(function(dt)
+            if not isOrbiting or not selectedOrbitTarget or not selectedOrbitTarget.Parent then
+                stopOrbit(true)
+                return
+            end
 
-                local ping = 0
-                pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+            local myHum = getHumanoid()
+            if myHum then
+                myHum.PlatformStand = true
+            end
 
-                local fpsCardObj = fpsHudFrame:FindFirstChild("FPSCard")
-                local pingCardObj = fpsHudFrame:FindFirstChild("PingCard")
+            local targetHum = getHumanoid(selectedOrbitTarget)
+            if targetHum and Camera.CameraSubject ~= targetHum then
+                Camera.CameraSubject = targetHum
+            end
 
-                if fpsCardObj then
-                    local fpsLabel = fpsCardObj:FindFirstChild("FPSLabel")
-                    local fpsDot = fpsCardObj:FindFirstChild("FPSDot")
-                    if fpsLabel then fpsLabel.Text = string.format("%d FPS", fps) end
-                    if fpsDot then
-                        fpsDot.BackgroundColor3 = (fps < 30 and ACCENT_RED) or (fps < 50 and YELLOW) or ACCENT_GREEN
+            local myRoot = getRoot()
+            local tRoot = getRoot(selectedOrbitTarget)
+
+            if myRoot and tRoot then
+                orbitAngle = orbitAngle + (dt * orbitSpeed * 2.5)
+                local targetPos
+
+                if orbitMode == "MajuMundur" then
+                    -- Gerak maju-mundur searah hadap avatar target
+                    local dist = math.sin(orbitAngle) * 8
+                    targetPos = tRoot.Position + (tRoot.CFrame.LookVector * dist) + Vector3.new(0, 1.5, 0)
+                elseif orbitMode == "Abstrak" then
+                    -- Posisi terus berganti secara acak di sekitar target
+                    abstractTimer = abstractTimer + dt
+                    local interval = math.max(0.05, 0.35 - (orbitSpeed * 0.03))
+                    if abstractTimer >= interval then
+                        abstractTimer = 0
+                        local rx = math.random(-10, 10)
+                        local ry = math.random(-2, 8)
+                        local rz = math.random(-10, 10)
+                        abstractOffset = Vector3.new(rx, ry, rz)
                     end
+                    targetPos = tRoot.Position + abstractOffset
+                else
+                    -- Classic circular orbit
+                    local radius = 8
+                    local x = tRoot.Position.X + math.cos(orbitAngle) * radius
+                    local z = tRoot.Position.Z + math.sin(orbitAngle) * radius
+                    local y = tRoot.Position.Y + 2
+                    targetPos = Vector3.new(x, y, z)
                 end
 
-                if pingCardObj then
-                    local pingLabel = pingCardObj:FindFirstChild("PingLabel")
-                    local pingDot = pingCardObj:FindFirstChild("PingDot")
-                    if pingLabel then pingLabel.Text = string.format("%d ms", ping) end
-                    if pingDot then
-                        pingDot.BackgroundColor3 = (ping < 80 and ACCENT_GREEN) or (ping < 150 and YELLOW) or ACCENT_RED
-                    end
-                end
+                myRoot.CFrame = CFrame.new(targetPos, tRoot.Position)
+                myRoot.AssemblyLinearVelocity = Vector3.zero
             end
         end)
-    else
-        if fpsHudConn then fpsHudConn:Disconnect() fpsHudConn = nil end
-        if fpsHudFrame then fpsHudFrame.Visible = false end
     end
 end)
 
-local disabledEffectsList = {}
-addToggleRow(gfxPage, "⚡ Disable Post-Effects", "Matikan Blur, Bloom, DOF & SunRays", 240, function(isOn)
-    if isOn then
-        table.clear(disabledEffectsList)
-        for _, v in ipairs(Lighting:GetChildren()) do
-            if v:IsA("PostEffect") or v:IsA("BlurEffect") or v:IsA("BloomEffect") or v:IsA("SunRaysEffect") or v:IsA("DepthOfFieldEffect") then
-                if v.Enabled then
-                    table.insert(disabledEffectsList, v)
-                    v.Enabled = false
-                end
-            end
-        end
+-- ============================================================
+-- 4. TAB SERVER
+-- ============================================================
+local serverPage = pages.Server
+serverPage.CanvasSize = UDim2.new(0, 0, 0, 220)
+
+local loadWpBtn = Instance.new("TextButton")
+loadWpBtn.Size = UDim2.new(1, -6, 0, 40)
+loadWpBtn.Position = UDim2.fromOffset(0, 0)
+loadWpBtn.BackgroundColor3 = ACCENT_BLUE
+loadWpBtn.Text = "📍 Load Waypoint Module"
+loadWpBtn.TextColor3 = TEXT_MAIN
+loadWpBtn.TextSize = 12
+loadWpBtn.Font = Enum.Font.GothamBold
+loadWpBtn.AutoButtonColor = false
+loadWpBtn.ZIndex = 116
+loadWpBtn.Parent = serverPage
+
+local wpCorner = Instance.new("UICorner")
+wpCorner.CornerRadius = UDim.new(0, 8)
+wpCorner.Parent = loadWpBtn
+
+local isBpLoaded = false
+loadWpBtn.MouseButton1Click:Connect(function()
+    closeMenu()
+    if not isBpLoaded then
+        isBpLoaded = true
+        showToast("Waypoint Module", "Memuat STRN Bypass...", ACCENT_BLUE)
+        loadWpBtn.Text = "📍 Toggle STRN BP Menu"
+        loadWpBtn.BackgroundColor3 = CARD_BG
+        task.spawn(function()
+            pcall(function()
+                loadstring(game:HttpGet("https://raw.githubusercontent.com/WSTRN681/Waypoint-connection/refs/heads/main/Waypoint%20connection"))()
+            end)
+        end)
     else
-        for _, v in ipairs(disabledEffectsList) do
-            if v and v.Parent then v.Enabled = true end
-        end
-        table.clear(disabledEffectsList)
+        if getgenv().ToggleSTRNBypass then getgenv().ToggleSTRNBypass() end
     end
 end)
 
-createCategoryLabel(gfxPage, "[ VISUAL & LIGHTING ]", 294)
+local infoBox = Instance.new("Frame")
+infoBox.Size = UDim2.new(1, -6, 0, 110)
+infoBox.Position = UDim2.fromOffset(0, 48)
+infoBox.BackgroundColor3 = CARD_BG
+infoBox.BorderSizePixel = 0
+infoBox.ZIndex = 116
+infoBox.Parent = serverPage
 
-local defaultBrightness = Lighting.Brightness
-local defaultClockTime = Lighting.ClockTime
-local defaultFogEnd = Lighting.FogEnd
-local defaultFogStart = Lighting.FogStart
-local defaultGlobalShadows = Lighting.GlobalShadows
+local infoCorner = Instance.new("UICorner")
+infoCorner.CornerRadius = UDim.new(0, 8)
+infoCorner.Parent = infoBox
 
-local fullbrightConnection = nil
-addToggleRow(gfxPage, "☀️ Fullbright", "Memaksa map menjadi terang benderang", 318, function(isOn)
-    if fullbrightConnection then fullbrightConnection:Disconnect() fullbrightConnection = nil end
-    if isOn then
-        defaultBrightness = Lighting.Brightness
-        defaultClockTime = Lighting.ClockTime
-        defaultGlobalShadows = Lighting.GlobalShadows
-        fullbrightConnection = RunService.RenderStepped:Connect(function()
-            Lighting.Brightness = 2
-            Lighting.ClockTime = 14
-            Lighting.GlobalShadows = false
-            Lighting.OutdoorAmbient = Color3.fromRGB(128, 128, 128)
-        end)
-    else
-        pcall(function()
-            Lighting.Brightness = defaultBrightness
-            Lighting.ClockTime = defaultClockTime
-            Lighting.GlobalShadows = defaultGlobalShadows
-            Lighting.OutdoorAmbient = Color3.fromRGB(127, 127, 127)
-        end)
-    end
+local infoText = Instance.new("TextLabel")
+infoText.Size = UDim2.new(1, -20, 1, 0)
+infoText.Position = UDim2.fromOffset(10, 0)
+infoText.BackgroundTransparency = 1
+infoText.Text = "Place ID : " .. tostring(game.PlaceId) .. "\nPlayers  : " .. tostring(#Players:GetPlayers()) .. "\nFPS      : -- FPS\nPing     : -- ms"
+infoText.TextColor3 = TEXT_SUB
+infoText.TextSize = 11
+infoText.Font = Enum.Font.GothamMedium
+infoText.TextXAlignment = Enum.TextXAlignment.Left
+infoText.ZIndex = 117
+infoText.Parent = infoBox
+
+task.spawn(function()
+    local fpsFrames, fpsTime = 0, 0
+    RunService.RenderStepped:Connect(function(dt)
+        fpsFrames = fpsFrames + 1
+        fpsTime = fpsTime + dt
+        if fpsTime >= 1 then
+            local fps = math.floor(fpsFrames / fpsTime)
+            qfpsFrames, fpsTime = 0, 0
+            local ping = 0
+            pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+            infoText.Text = "Place ID : " .. tostring(game.PlaceId) .. "\nPlayers  : " .. tostring(#Players:GetPlayers()) .. "\nFPS      : " .. tostring(fps) .. " FPS\nPing     : " .. tostring(ping) .. " ms"
+        end
+    end)
 end)
 
-local removeFogConnection = nil
-local hiddenAtmospwheres = {}
-addToggleRow(gfxPage, "🌤️ Remove Fog", "Menghapus kabut & suasana", 372, function(isOn)
-    if removeFogConnection then removeFogConnection:Disconnect() removeFogConnection = nil end
-    if isOn then
-        defaultFogStart = Lighting.FogStart
-        defaultFogEnd = Lighting.FogEnd
-        removeFogConnection = RunService.RenderStepped:Connect(function()
-            Lighting.FogStart = 0
-            Lighting.FogEnd = 9e9
-        end)
-        for _, v in ipairs(Lighting:GetChildren()) do
-            if v:IsA("Atmosphere") then
-                table.insert(hiddenAtmospheres, {Inst = v, Density = v.Density})
-                v.Density = 0
-            end
-        end
-    else
-        pcall(function()
-            Lighting.FogStart = defaultFogStart
-            Lighting.FogEnd = defaultFogEnd
-        end)
-        for _, item in ipairs(hiddenAtmospheres) do
-            if item.Inst and item.Inst.Parent then item.Inst.Density = item.Density or 0.395 end
-        end
-        table.clear(hiddenAtmospheres)
-    end
+pages.Hack.Visible = true
+
+gui.Destroying:Connect(function()
+    stopFly()
+    stopOrbit(true)
+    stopSpectating(true)
+    stopRide(true)
+    if wallHackConn then wallHackConn:Disconnect() end
+    if infJumpConn then infJumpConn:Disconnect() end
+    if antiAFKConn then antiAFKConn:Disconnect() end
 end)
-
-gfxPage.CanvasSize = UDim2.new(0, 0, 0, 435)
-
-pages.Way.Visible = true
-refreshWaypointList()
