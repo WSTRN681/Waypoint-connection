@@ -1397,7 +1397,7 @@ addToggleRow(gfxPage, "📊 FPS & Ping Display", "Tampilkan HUD performa di laya
             pingLabel.ZIndex = 10000000
             pingLabel.Parent = pingCard
 
-            enableDrag(fpsHudFrame, fpsHudFrame)
+            enableDrag(fpsHudFrame, fpsHudFrame, function() return not (Core.isIconLocked and Core.isIconLocked()) end)
         end
 
         fpsHudFrame.Visible = true
